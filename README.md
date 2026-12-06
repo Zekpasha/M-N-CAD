@@ -28,13 +28,13 @@ Ribbon'un altında: **Nesne (F3)** ana anahtarı ve türler: Uç, Orta, Merkez, 
 
 ## Dosya açma
 
-**Dosya → Aç (DXF)** ya da Ctrl+O. ASCII DXF okunur: LINE, CIRCLE, POINT, ARC, LWPOLYLINE, POLYLINE. Katman adları ve renkleri korunur. Desteklenmeyenler (TEXT, INSERT, HATCH, SPLINE vb.) atlanır ve açılışta listelenir. Yaylı polyline kenarları düz çizgi olur. İkili (binary) DXF desteklenmez. Büyük (UTM gibi) koordinatlarda hassasiyet için yerel orijin kullanılır; durum çubuğu ve DXF kaydı gerçek koordinatları verir.
+**Dosya → Aç (DXF)** ya da Ctrl+O. ASCII DXF okunur: LINE, CIRCLE, POINT, ARC, LWPOLYLINE, POLYLINE, TEXT, MTEXT. Katman adları ve renkleri korunur. Desteklenmeyenler (INSERT, HATCH, SPLINE, ölçüler vb.) atlanır ve açılışta listelenir. Yaylı polyline kenarları düz çizgi olur. İkili (binary) DXF desteklenmez. Büyük (UTM gibi) koordinatlarda hassasiyet için yerel orijin kullanılır; durum çubuğu ve DXF kaydı gerçek koordinatları verir.
 
 ## Kısayollar
 
 | Tuş | İşlev |
 | --- | --- |
-| V / L / P / A / N / R / C | Seç / Çizgi / Çoklu doğru / Alan / Nokta / Dörtgen / Daire |
+| V / L / P / A / N / R / C / T | Seç / Çizgi / Çoklu doğru / Alan / Nokta / Dörtgen / Daire / Yazı |
 | M / I / X / K / W | Kaydır / Obje özellikleri / XYZ sor / Cetvel / Pencere büyüt |
 | Sol tık | Nokta koy / seç |
 | Sağ tık, Enter | Çoklu doğru ve alanı bitir |
@@ -46,6 +46,10 @@ Ribbon'un altında: **Nesne (F3)** ana anahtarı ve türler: Uç, Orta, Merkez, 
 | F3 / F8 / F9 | Nesne yakalama / Ortho / Izgara |
 | Ctrl+Z, Ctrl+Y | Geri al / Yinele |
 | Ctrl+O / Ctrl+S | DXF aç / DXF kaydet |
+
+## Yazı
+
+**Giriş → Yazı** (T): yerini tıkla, metni, yüksekliği (çizim birimi) ve açıyı gir. Yazılar katman rengiyle çizilir, seçilir, taşınır, silinir, Obje Özellikleri'nde görünür ve "Ekleme" yakalamasıyla yerleştirme noktasına yakalanır. DXF'te TEXT ve MTEXT (çok satırlı, hizalama ve açı dahil) okunur; MTEXT biçim kodları (yazı tipi, renk, \\P satır sonu, \\U+XXXX Unicode) ve %%c %%d %%p sembolleri düz metne çevrilir. DXF'e TEXT/MTEXT olarak yazılır, Türkçe karakterler \\U+XXXX ile korunur. Yazı tipi tek (sistem) fonttur.
 
 ## Katmanlar
 

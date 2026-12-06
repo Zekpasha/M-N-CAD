@@ -8,6 +8,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
 
 /** Tüm koordinatlar "dünya" uzayında (mm), Y yukarı doğru. */
 sealed interface Shape {
@@ -18,6 +20,20 @@ sealed interface Shape {
     data class Circle(val c: Offset, val r: Float, override val layer: Int = 0) : Shape
     data class Poly(val pts: List<Offset>, val closed: Boolean = false, override val layer: Int = 0) : Shape
     data class Point(val p: Offset, override val layer: Int = 0) : Shape
+
+    /**
+     * Yazı. pos = yerleştirme noktası, rotation = derece (saat yönünün tersi).
+     * hAlign: 0 sol, 1 orta, 2 sağ. vAlign: 0 taban çizgisi, 1 alt, 2 orta, 3 üst.
+     */
+    data class Text(
+        val pos: Offset,
+        val text: String,
+        val height: Float,
+        val rotation: Float = 0f,
+        val hAlign: Int = 0,
+        val vAlign: Int = 0,
+        override val layer: Int = 0,
+    ) : Shape
 }
 
 enum class Tool(val label: String, val key: String) {
@@ -28,6 +44,7 @@ enum class Tool(val label: String, val key: String) {
     Point("Nokta", "N"),
     Rect("Dörtgen", "R"),
     Circle("Daire", "C"),
+    Text("Yazı", "T"),
     Move("Kaydır", "M"),
     Delete("Sil", "Del"),
     Info("Obje Özellikleri", "I"),
@@ -58,17 +75,41 @@ private fun Shape.Poly.segments(): List<Pair<Offset, Offset>> {
     return if (closed && n > 2) open + (pts[n - 1] to pts[0]) else open
 }
 
+/** Yazının yaklaşık sınır kutusu (yerel, döndürülmemiş): x0, x1, y0, y1. */
+fun Shape.Text.localBox(): FloatArray {
+    val ls = text.split('\n')
+    val w = (ls.maxOfOrNull { it.length } ?: 1) * height * 0.6f
+    val hh = ls.size * height * 1.2f
+    val x0 = when (hAlign) { 1 -> -w / 2f; 2 -> -w; else -> 0f }
+    val y0 = when (vAlign) { 1 -> 0f; 2 -> -hh / 2f; 3 -> -hh; else -> -0.25f * height }
+    return floatArrayOf(x0, x0 + w, y0, y0 + hh)
+}
+
+/** Bir noktanın yazı kutusuna uzaklığı (kutunun içindeyse 0). */
+fun Shape.Text.boxDistance(p: Offset): Float {
+    val b = localBox()
+    val a = Math.toRadians(rotation.toDouble())
+    val dx = p.x - pos.x
+    val dy = p.y - pos.y
+    val lx = (dx * cos(a) + dy * sin(a)).toFloat()
+    val ly = (-dx * sin(a) + dy * cos(a)).toFloat()
+    val ex = maxOf(b[0] - lx, 0f, lx - b[1])
+    val ey = maxOf(b[2] - ly, 0f, ly - b[3])
+    return Offset(ex, ey).getDistance()
+}
+
 fun Shape.translate(d: Offset): Shape = when (this) {
     is Shape.Line -> copy(a = a + d, b = b + d)
     is Shape.Rect -> copy(a = a + d, b = b + d)
     is Shape.Circle -> copy(c = c + d)
     is Shape.Poly -> copy(pts = pts.map { it + d })
     is Shape.Point -> copy(p = p + d)
+    is Shape.Text -> copy(pos = pos + d)
 }
 
 enum class SnapType(val label: String) {
     End("Uç"), Mid("Orta"), Center("Merkez"), Quadrant("Çeyrek"),
-    Node("Nokta"), Intersection("Kesişim"), Nearest("Yakın"),
+    Node("Nokta"), Intersection("Kesişim"), Nearest("Yakın"), Insert("Ekleme"),
 }
 
 /** Şeklin çizgi parçaları (kesişim ve en yakın nokta hesabı için). */
@@ -100,6 +141,7 @@ fun Shape.snapCandidates(): List<Pair<Offset, SnapType>> = when (this) {
     is Shape.Poly -> pts.map { it to SnapType.End } +
         segments().map { ((it.first + it.second) / 2f) to SnapType.Mid }
     is Shape.Point -> listOf(p to SnapType.Node)
+    is Shape.Text -> listOf(pos to SnapType.Insert)
 }
 
 fun Shape.snapPoints(): List<Offset> = snapCandidates().map { it.first }
@@ -162,6 +204,7 @@ fun Shape.distanceTo(p: Offset): Float = when (this) {
         }
     }
     is Shape.Point -> (p - this.p).getDistance()
+    is Shape.Text -> boxDistance(p)
 }
 
 private fun polygonArea(pts: List<Offset>): Float {
@@ -203,6 +246,8 @@ fun Shape.describe(layerName: String, ox: Double = 0.0, oy: Double = 0.0): Strin
         }
     }
     is Shape.Point -> "Tür: Nokta\nKatman: $layerName\nX: ${num(p.x + ox, 3)}\nY: ${num(p.y + oy, 3)}"
+    is Shape.Text -> "Tür: Yazı\nKatman: $layerName\nMetin: $text\nKonum: ${num(pos.x + ox)}, ${num(pos.y + oy)}\n" +
+        "Yükseklik: ${num(height, 3)}\nAçı: ${num(rotation)}°"
 }
 
 /** Çizim, katmanlar + geri al / yinele geçmişi. Şekil listesi değişmezdir; her işlem yeni liste üretir. */

@@ -34,6 +34,15 @@ private fun aciOf(c: Color): Int =
         dr * dr + dg * dg + db * db
     }?.key ?: 7
 
+/** ASCII olmayan karakterleri DXF'in \U+XXXX gösterimine çevirir. */
+private fun dxfText(t: String): String {
+    val sb = StringBuilder()
+    for (ch in t) {
+        if (ch.code < 128) sb.append(ch) else sb.append("\\U+").append(String.format("%04X", ch.code))
+    }
+    return sb.toString()
+}
+
 private fun StringBuilder.line(layer: String, a: Offset, b: Offset, ox: Double, oy: Double) {
     pair(0, "LINE"); pair(8, layer)
     pair(10, dxfNum(a.x + ox)); pair(20, dxfNum(a.y + oy)); pair(30, "0.0")
@@ -71,6 +80,30 @@ fun CadDocument.toDxf(): String {
             is Shape.Poly -> {
                 for (i in 0 until s.pts.size - 1) sb.line(layer, s.pts[i], s.pts[i + 1], ox, oy)
                 if (s.closed && s.pts.size > 2) sb.line(layer, s.pts.last(), s.pts.first(), ox, oy)
+            }
+            is Shape.Text -> {
+                val x = dxfNum(s.pos.x + ox)
+                val y = dxfNum(s.pos.y + oy)
+                if (s.text.contains('\n')) {
+                    sb.pair(0, "MTEXT"); sb.pair(8, layer)
+                    sb.pair(10, x); sb.pair(20, y); sb.pair(30, "0.0")
+                    sb.pair(40, dxfNum(s.height.toDouble()))
+                    val row = when (s.vAlign) { 3 -> 0; 2 -> 1; else -> 2 }
+                    sb.pair(71, (row * 3 + s.hAlign.coerceIn(0, 2) + 1).toString())
+                    sb.pair(1, s.text.split('\n').joinToString("\\P") { dxfText(it) })
+                    sb.pair(50, dxfNum(s.rotation.toDouble()))
+                } else {
+                    sb.pair(0, "TEXT"); sb.pair(8, layer)
+                    sb.pair(10, x); sb.pair(20, y); sb.pair(30, "0.0")
+                    sb.pair(40, dxfNum(s.height.toDouble()))
+                    sb.pair(1, dxfText(s.text))
+                    sb.pair(50, dxfNum(s.rotation.toDouble()))
+                    if (s.hAlign != 0 || s.vAlign != 0) {
+                        sb.pair(72, s.hAlign.toString())
+                        sb.pair(11, x); sb.pair(21, y); sb.pair(31, "0.0")
+                        sb.pair(73, s.vAlign.toString())
+                    }
+                }
             }
             is Shape.Point -> {
                 sb.pair(0, "POINT"); sb.pair(8, layer)

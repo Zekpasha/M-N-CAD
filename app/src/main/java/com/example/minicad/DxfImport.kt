@@ -6,6 +6,7 @@ import java.nio.ByteBuffer
 import java.nio.charset.Charset
 import java.nio.charset.CodingErrorAction
 import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.sin
@@ -29,6 +30,22 @@ private class Rec(val type: String) {
     val pairs = ArrayList<Pair<Int, String>>()
     fun s(code: Int): String? = pairs.firstOrNull { it.first == code }?.second
     fun d(code: Int): Double? = s(code)?.toDoubleOrNull()
+}
+
+/** DXF yazı kodlarını (\\P, \\U+XXXX, MTEXT biçim kodları, %%c vb.) düz metne çevirir. */
+private fun cleanDxfText(raw: String): String {
+    var s = raw
+    s = Regex("""\\U\+([0-9A-Fa-f]{4})""").replace(s) { it.groupValues[1].toInt(16).toChar().toString() }
+    s = s.replace("\\P", "\n").replace("\\~", " ")
+    s = s.replace("\\\\", "\u0000")
+    s = Regex("""\\S([^;]*);""").replace(s) { it.groupValues[1].replace('^', '/').replace('#', '/') }
+    s = Regex("""\\[ACFHQTWacfhqtw][^;]*;""").replace(s, "")
+    s = Regex("""\\[LlOoKk]""").replace(s, "")
+    s = s.replace("{", "").replace("}", "")
+    s = s.replace("\u0000", "\\")
+    s = s.replace("%%c", "Ø", true).replace("%%d", "°", true).replace("%%p", "±", true)
+        .replace("%%u", "", true).replace("%%o", "", true)
+    return s.trim('\n', ' ')
 }
 
 private fun decode(bytes: ByteArray): String {
@@ -174,6 +191,52 @@ fun parseDxf(bytes: ByteArray): DxfImportResult {
                     if (j < recs.size && recs[j].type == "SEQEND") j++
                     idx = j - 1
                     if (pts.size >= 2) shapes.add(Shape.Poly(pts, closed, layer))
+                }
+                "TEXT", "MTEXT" -> {
+                    val isM = r.type == "MTEXT"
+                    val raw = if (isM) {
+                        r.pairs.filter { it.first == 3 }.joinToString("") { it.second } + (r.s(1) ?: "")
+                    } else {
+                        r.s(1) ?: ""
+                    }
+                    val txt = cleanDxfText(raw)
+                    val x = r.d(10)
+                    val y = r.d(20)
+                    if (x != null && y != null && txt.isNotBlank()) {
+                        val h = (r.d(40) ?: 2.5).toFloat().let { if (it > 0f) it else 2.5f }
+                        var rot = (r.d(50) ?: 0.0).toFloat()
+                        var ha = 0
+                        var va = 0
+                        if (isM) {
+                            val dx = r.d(11)
+                            val dy = r.d(21)
+                            if (r.d(50) == null && dx != null && dy != null) {
+                                rot = Math.toDegrees(atan2(dy, dx)).toFloat()
+                            }
+                            val a = (r.s(71)?.toIntOrNull() ?: 1).coerceIn(1, 9)
+                            ha = (a - 1) % 3
+                            va = 3 - (a - 1) / 3
+                        }
+                        var px: Double = x
+                        var py: Double = y
+                        if (!isM) {
+                            val h72 = r.s(72)?.toIntOrNull() ?: 0
+                            val h73 = r.s(73)?.toIntOrNull() ?: 0
+                            if (h72 != 0 || h73 != 0) {
+                                if (h72 == 3 || h72 == 5) {
+                                    ha = 0
+                                    va = 0
+                                } else {
+                                    ha = if (h72 == 4) 1 else h72.coerceIn(0, 2)
+                                    va = if (h72 == 4) 2 else h73.coerceIn(0, 3)
+                                    val ax = r.d(11)
+                                    val ay = r.d(21)
+                                    if (ax != null && ay != null) { px = ax; py = ay }
+                                }
+                            }
+                        }
+                        shapes.add(Shape.Text(pt(px, py), txt, h, rot, ha, va, layer))
+                    }
                 }
                 else -> skipped[r.type] = (skipped[r.type] ?: 0) + 1
             }

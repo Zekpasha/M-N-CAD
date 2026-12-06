@@ -333,7 +333,7 @@ fun Ribbon(st: CadState, onExport: (String) -> Unit, onOpen: () -> Unit) {
                         ToolBtn(st, Tool.Circle, "Daire", Ico.Circle)
                         ToolBtn(st, Tool.Rect, "Dörtgen", Ico.Rect)
                         RibbonButton("Yay", Ico.Arc, enabled = false) {}
-                        RibbonButton("Yazı", Ico.Text, enabled = false) {}
+                        ToolBtn(st, Tool.Text, "Yazı", Ico.Text)
                     }
                     RibbonGroup("Sorgu Araçları") {
                         ToolBtn(st, Tool.Info, "Obje Özellikleri", Ico.Info)

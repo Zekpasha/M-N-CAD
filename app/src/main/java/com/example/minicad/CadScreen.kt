@@ -48,6 +48,17 @@ import androidx.compose.ui.unit.sp
 import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.rememberTextMeasurer
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
@@ -69,6 +80,7 @@ fun CadScreen(
     val doc = remember { CadDocument() }
     val st = remember { CadState(doc) }
     val focus = remember { FocusRequester() }
+    val tm = rememberTextMeasurer(cacheSize = 1024)
 
     LaunchedEffect(Unit) { focus.requestFocus() }
 
@@ -132,10 +144,10 @@ fun CadScreen(
                     st.doc.shapes.forEachIndexed { i, s ->
                         val layer = st.doc.layer(s.layer)
                         if (layer.visible) {
-                            drawShape(st, s, if (i == st.selected) SelectColor else layer.color)
+                            drawShape(st, s, if (i == st.selected) SelectColor else layer.color, tm)
                         }
                     }
-                    st.previewShape()?.let { drawShape(st, it, PreviewColor, 1.5f) }
+                    st.previewShape()?.let { drawShape(st, it, PreviewColor, tm, 1.5f) }
                     drawCursor(st)
                 }
             }
@@ -149,6 +161,52 @@ fun CadScreen(
             title = { Text("HARECAD") },
             text = { Text(text) },
             confirmButton = { TextButton({ st.infoText = null }) { Text("Tamam") } },
+        )
+    }
+
+    st.textAnchor?.let { anchor ->
+        var text by remember(anchor) { mutableStateOf("") }
+        var height by remember(anchor) { mutableStateOf(num(st.defaultTextHeight(), 2)) }
+        var rot by remember(anchor) { mutableStateOf("0") }
+        AlertDialog(
+            onDismissRequest = { st.textAnchor = null },
+            title = { Text("Yazı ekle") },
+            text = {
+                Column {
+                    OutlinedTextField(
+                        value = text,
+                        onValueChange = { text = it },
+                        label = { Text("Metin") },
+                    )
+                    Row {
+                        OutlinedTextField(
+                            value = height,
+                            onValueChange = { height = it },
+                            label = { Text("Yükseklik") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            modifier = Modifier.weight(1f).padding(end = 4.dp, top = 8.dp),
+                        )
+                        OutlinedTextField(
+                            value = rot,
+                            onValueChange = { rot = it },
+                            label = { Text("Açı (°)") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            modifier = Modifier.weight(1f).padding(start = 4.dp, top = 8.dp),
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton({
+                    val h = height.replace(',', '.').toFloatOrNull()
+                    val a = rot.replace(',', '.').toFloatOrNull() ?: 0f
+                    if (text.isNotBlank() && h != null && h > 0f) st.addText(anchor, text.trim(), h, a)
+                    st.textAnchor = null
+                }) { Text("Ekle") }
+            },
+            dismissButton = { TextButton({ st.textAnchor = null }) { Text("İptal") } },
         )
     }
 }
@@ -179,6 +237,7 @@ private fun handleKey(st: CadState, e: KeyEvent, onOpen: () -> Unit, onExport: (
         Key.X -> { st.selectTool(Tool.Xyz); true }
         Key.K -> { st.selectTool(Tool.Ruler); true }
         Key.W -> { st.selectTool(Tool.ZoomWindow); true }
+        Key.T -> { st.selectTool(Tool.Text); true }
         Key.Escape -> { st.escape(); true }
         Key.Enter, Key.NumPadEnter -> { st.finish(); true }
         Key.Delete, Key.Backspace -> { st.deleteSelected(); true }
@@ -216,7 +275,7 @@ private fun DrawScope.drawAxes(st: CadState) {
     drawLine(Color(0xFF2E7D32), Offset(o.x, o.y - len), Offset(o.x, o.y + len), 1.5f)
 }
 
-private fun DrawScope.drawShape(st: CadState, s: Shape, color: Color, width: Float = 2f) {
+private fun DrawScope.drawShape(st: CadState, s: Shape, color: Color, tm: TextMeasurer, width: Float = 2f) {
     when (s) {
         is Shape.Line -> drawLine(color, st.toScreen(s.a), st.toScreen(s.b), width)
         is Shape.Rect -> {
@@ -238,6 +297,32 @@ private fun DrawScope.drawShape(st: CadState, s: Shape, color: Color, width: Flo
             val c = st.toScreen(s.p)
             drawCircle(color, 5f, c, style = Stroke(1.5f))
             drawCircle(color, 1.5f, c)
+        }
+        is Shape.Text -> {
+            val sp = st.toScreen(s.pos)
+            val hPx = s.height * st.scale
+            val box = s.localBox()
+            val reach = max(box[1] - box[0], box[3] - box[2]) * st.scale + 4f
+            val visible = sp.x + reach >= 0f && sp.x - reach <= size.width &&
+                sp.y + reach >= 0f && sp.y - reach <= size.height
+            if (visible) {
+                if (hPx < 3f) {
+                    drawCircle(color, 1.5f, sp)
+                } else if (hPx < 1200f) {
+                    val layout = tm.measure(
+                        s.text,
+                        TextStyle(color = color, fontSize = (hPx / 0.72f).toSp()),
+                        softWrap = false,
+                    )
+                    val w = layout.size.width.toFloat()
+                    val hh = layout.size.height.toFloat()
+                    val dx = when (s.hAlign) { 1 -> -w / 2f; 2 -> -w; else -> 0f }
+                    val dy = when (s.vAlign) { 1 -> -hh; 2 -> -hh / 2f; 3 -> 0f; else -> -layout.firstBaseline }
+                    rotate(-s.rotation, sp) {
+                        drawText(layout, topLeft = Offset(sp.x + dx, sp.y + dy))
+                    }
+                }
+            }
         }
     }
 }

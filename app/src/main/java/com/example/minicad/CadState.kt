@@ -11,6 +11,8 @@ import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.floor
+import kotlin.math.log10
 import kotlin.math.roundToInt
 
 data class Snap(val p: Offset, val kind: Kind, val type: SnapType? = null) {
@@ -29,11 +31,14 @@ class CadState(val doc: CadDocument) {
     var gridOn by mutableStateOf(false)            // ızgarayı göster + ızgaraya yakala
     var objectSnap by mutableStateOf(true)
     var snapTypes by mutableStateOf(
-        setOf(SnapType.End, SnapType.Mid, SnapType.Center, SnapType.Quadrant, SnapType.Node, SnapType.Intersection),
+        setOf(SnapType.End, SnapType.Mid, SnapType.Center, SnapType.Quadrant, SnapType.Node, SnapType.Intersection,
+            SnapType.Insert),
     )
     var ortho by mutableStateOf(false)
     var canvasSize by mutableStateOf(IntSize.Zero)
     var infoText by mutableStateOf<String?>(null)  // bilgi penceresi metni
+    var textAnchor by mutableStateOf<Offset?>(null) // yazı eklenecek nokta (diyalog açık)
+    var lastTextHeight by mutableStateOf<Float?>(null)
 
     private val baseGrid = 10f
     private val snapRadiusPx = 12f
@@ -67,7 +72,7 @@ class CadState(val doc: CadDocument) {
 
     private val isDrawingTool: Boolean
         get() = when (tool) {
-            Tool.Line, Tool.Poly, Tool.Area, Tool.Point, Tool.Rect, Tool.Circle -> true
+            Tool.Line, Tool.Poly, Tool.Area, Tool.Point, Tool.Rect, Tool.Circle, Tool.Text -> true
             else -> false
         }
 
@@ -213,6 +218,7 @@ class CadState(val doc: CadDocument) {
         when (tool) {
             Tool.Xyz -> infoText = "X: ${num(p.x + doc.originX, 3)}\nY: ${num(p.y + doc.originY, 3)}"
             Tool.Point -> doc.add(Shape.Point(p, currentLayer))
+            Tool.Text -> textAnchor = p
             Tool.Poly, Tool.Area -> pending = pending + p
             Tool.Move -> {
                 val sel = selected
@@ -307,6 +313,7 @@ class CadState(val doc: CadDocument) {
         Tool.Info -> "Özelliklerini görmek için nesneyi tıklayın"
         Tool.Xyz -> "Koordinatını öğrenmek için noktayı tıklayın"
         Tool.Point -> "Nokta yerini tıklayın"
+        Tool.Text -> "Yazının yerini tıklayın"
         Tool.Move -> when {
             selected == null -> "Taşınacak nesneyi tıklayın"
             pending.isEmpty() -> "Taban noktasını tıklayın"
@@ -317,6 +324,26 @@ class CadState(val doc: CadDocument) {
         Tool.Line -> if (pending.isEmpty()) "Başlangıç noktasını tıklayın" else "Sonraki nokta · Esc/sağ tık: bitir"
         Tool.ZoomWindow, Tool.Ruler, Tool.Rect, Tool.Circle ->
             if (pending.isEmpty()) "İlk noktayı tıklayın" else "İkinci noktayı tıklayın · Esc: iptal"
+    }
+
+    /** Yazı yüksekliği için ekranda ~14 px yapan, yuvarlak bir varsayılan. */
+    fun defaultTextHeight(): Float {
+        lastTextHeight?.let { return it }
+        val raw = 14f / scale
+        val mag = Math.pow(10.0, floor(log10(raw.toDouble()))).toFloat()
+        val n = raw / mag
+        val nice = when {
+            n < 1.5f -> 1f
+            n < 3.5f -> 2.5f
+            n < 7.5f -> 5f
+            else -> 10f
+        }
+        return nice * mag
+    }
+
+    fun addText(anchor: Offset, text: String, height: Float, rotation: Float) {
+        doc.add(Shape.Text(anchor, text, height, rotation, 0, 0, currentLayer))
+        lastTextHeight = height
     }
 
     /** Ayrıştırılan DXF'i çizime yükler ve ekrana sığdırır. */

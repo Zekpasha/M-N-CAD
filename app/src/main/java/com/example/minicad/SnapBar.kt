@@ -60,6 +60,11 @@ fun DrawScope.drawSnapMarker(
             drawLine(color, Offset(c.x - r, c.y - r), Offset(c.x + r, c.y + r), strokeW)
             drawLine(color, Offset(c.x - r, c.y + r), Offset(c.x + r, c.y - r), strokeW)
         }
+        SnapType.Insert -> {
+            drawRect(color, Offset(c.x - r, c.y - r), Size(2 * r, 2 * r), style = st)
+            drawLine(color, Offset(c.x - r, c.y), Offset(c.x + r, c.y), strokeW)
+            drawLine(color, Offset(c.x, c.y - r), Offset(c.x, c.y + r), strokeW)
+        }
         SnapType.Nearest -> {
             val p = Path()
             p.moveTo(c.x - r, c.y - r); p.lineTo(c.x + r, c.y - r)
