@@ -3,25 +3,21 @@ package com.example.minicad
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -41,7 +37,6 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerType
-import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.isTertiaryPressed
@@ -50,19 +45,15 @@ import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import java.util.Locale
 import kotlin.math.abs
-import kotlin.math.atan2
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 
-private val BgColor = Color(0xFF1B1D21)
-private val GridMinor = Color(0xFF2A2D33)
-private val GridMajor = Color(0xFF3A3E46)
-private val ShapeColor = Color(0xFFE8EAED)
+private val CanvasBg = Color.Black
+private val GridDot = Color(0xFF4A4A4A)
 private val SelectColor = Color(0xFFFFA726)
 private val PreviewColor = Color(0xFF4FC3F7)
 
@@ -74,56 +65,75 @@ fun CadScreen(onExport: (String) -> Unit) {
 
     LaunchedEffect(Unit) { focus.requestFocus() }
 
-    Column(Modifier.fillMaxSize().background(BgColor)) {
-        Toolbar(st, onExport)
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            Canvas(
-                Modifier
-                    .fillMaxSize()
-                    .onSizeChanged { st.onCanvasSize(it) }
-                    .onKeyEvent { handleKey(st, it) }
-                    .focusRequester(focus)
-                    .focusable()
-                    .pointerInput(Unit) {
-                        awaitPointerEventScope {
-                            while (true) {
-                                val ev = awaitPointerEvent()
-                                val ch = ev.changes.first()
-                                when (ev.type) {
-                                    PointerEventType.Scroll -> {
-                                        st.cursor = ch.position
-                                        st.zoomAt(ch.position, 1.15f.pow(-ch.scrollDelta.y))
-                                        ch.consume()
-                                    }
-                                    PointerEventType.Move -> {
-                                        // Orta tuş basılıyken sürükle = pan
-                                        if (ev.buttons.isTertiaryPressed) st.origin += ch.positionChange()
-                                        st.cursor = ch.position
-                                    }
-                                    PointerEventType.Press -> {
-                                        focus.requestFocus()
-                                        st.cursor = ch.position
-                                        when {
-                                            ev.buttons.isSecondaryPressed -> st.finish()
-                                            ev.buttons.isPrimaryPressed || ch.type == PointerType.Touch -> st.click()
+    Column(Modifier.fillMaxSize().background(Color.White)) {
+        Ribbon(st, onExport)
+        QuickBar(st, onExport)
+        Row(Modifier.weight(1f).fillMaxWidth()) {
+            LayerPanel(st, Modifier.width(230.dp).fillMaxHeight())
+            Box(Modifier.width(1.dp).fillMaxHeight().background(Color(0xFFD0D0D0)))
+            Box(Modifier.weight(1f).fillMaxHeight()) {
+                Canvas(
+                    Modifier
+                        .fillMaxSize()
+                        .background(CanvasBg)
+                        .onSizeChanged { st.onCanvasSize(it) }
+                        .onKeyEvent { handleKey(st, it) }
+                        .focusRequester(focus)
+                        .focusable()
+                        .pointerInput(Unit) {
+                            awaitPointerEventScope {
+                                while (true) {
+                                    val ev = awaitPointerEvent()
+                                    val ch = ev.changes.first()
+                                    when (ev.type) {
+                                        PointerEventType.Scroll -> {
+                                            st.cursor = ch.position
+                                            st.zoomAt(ch.position, 1.15f.pow(-ch.scrollDelta.y))
+                                            ch.consume()
                                         }
+                                        PointerEventType.Move -> {
+                                            // Orta tuş basılıyken sürükle = pan
+                                            if (ev.buttons.isTertiaryPressed) st.panBy(ch.positionChange())
+                                            st.cursor = ch.position
+                                        }
+                                        PointerEventType.Press -> {
+                                            focus.requestFocus()
+                                            st.cursor = ch.position
+                                            when {
+                                                ev.buttons.isSecondaryPressed -> st.rightClick()
+                                                ev.buttons.isPrimaryPressed || ch.type == PointerType.Touch -> st.click()
+                                            }
+                                        }
+                                        PointerEventType.Exit -> st.cursor = null
+                                        else -> Unit
                                     }
-                                    PointerEventType.Exit -> st.cursor = null
-                                    else -> Unit
                                 }
                             }
                         }
+                ) {
+                    if (st.gridOn) drawGrid(st)
+                    drawAxes(st)
+                    st.doc.shapes.forEachIndexed { i, s ->
+                        val layer = st.doc.layer(s.layer)
+                        if (layer.visible) {
+                            drawShape(st, s, if (i == st.selected) SelectColor else layer.color)
+                        }
                     }
-            ) {
-                drawGrid(st)
-                st.doc.shapes.forEachIndexed { i, s ->
-                    drawShape(st, s, if (i == st.selected) SelectColor else ShapeColor)
+                    st.previewShape()?.let { drawShape(st, it, PreviewColor, 1.5f) }
+                    drawCursor(st)
                 }
-                st.previewShape()?.let { drawShape(st, it, PreviewColor, 1.5f) }
-                drawCursor(st)
             }
         }
         StatusBar(st)
+    }
+
+    st.infoText?.let { text ->
+        AlertDialog(
+            onDismissRequest = { st.infoText = null },
+            title = { Text(st.tool.label) },
+            text = { Text(text) },
+            confirmButton = { TextButton({ st.infoText = null }) { Text("Tamam") } },
+        )
     }
 }
 
@@ -139,17 +149,24 @@ private fun handleKey(st: CadState, e: KeyEvent): Boolean {
         }
     }
     return when (e.key) {
-        Key.V -> { st.setTool(Tool.Select); true }
-        Key.L -> { st.setTool(Tool.Line); true }
-        Key.R -> { st.setTool(Tool.Rect); true }
-        Key.C -> { st.setTool(Tool.Circle); true }
-        Key.P -> { st.setTool(Tool.Poly); true }
-        Key.Escape -> { st.cancel(); true }
+        Key.V -> { st.selectTool(Tool.Select); true }
+        Key.L -> { st.selectTool(Tool.Line); true }
+        Key.P -> { st.selectTool(Tool.Poly); true }
+        Key.A -> { st.selectTool(Tool.Area); true }
+        Key.N -> { st.selectTool(Tool.Point); true }
+        Key.R -> { st.selectTool(Tool.Rect); true }
+        Key.C -> { st.selectTool(Tool.Circle); true }
+        Key.M -> { st.selectTool(Tool.Move); true }
+        Key.I -> { st.selectTool(Tool.Info); true }
+        Key.X -> { st.selectTool(Tool.Xyz); true }
+        Key.K -> { st.selectTool(Tool.Ruler); true }
+        Key.W -> { st.selectTool(Tool.ZoomWindow); true }
+        Key.Escape -> { st.escape(); true }
         Key.Enter, Key.NumPadEnter -> { st.finish(); true }
         Key.Delete, Key.Backspace -> { st.deleteSelected(); true }
         Key.F3 -> { st.objectSnap = !st.objectSnap; true }
         Key.F8 -> { st.ortho = !st.ortho; true }
-        Key.F9 -> { st.gridSnap = !st.gridSnap; true }
+        Key.F9 -> { st.gridOn = !st.gridOn; true }
         Key.Home -> { st.zoomExtents(); true }
         else -> false
     }
@@ -157,29 +174,28 @@ private fun handleKey(st: CadState, e: KeyEvent): Boolean {
 
 // ---- Çizim ------------------------------------------------------------------
 
+/** Netcad tarzı nokta ızgarası. */
 private fun DrawScope.drawGrid(st: CadState) {
-    val w = size.width
-    val h = size.height
     val step = st.gridSpacing()
     val tl = st.toWorld(Offset(0f, 0f))
-    val br = st.toWorld(Offset(w, h))
+    val br = st.toWorld(Offset(size.width, size.height))
     val x0 = floor(tl.x / step).toInt()
     val x1 = ceil(br.x / step).toInt()
     val y0 = floor(br.y / step).toInt()
     val y1 = ceil(tl.y / step).toInt()
-    if (x1 - x0 > 500 || y1 - y0 > 500) return
+    if ((x1 - x0 + 1).toLong() * (y1 - y0 + 1) > 40_000L) return
     for (i in x0..x1) {
-        val sx = st.toScreen(Offset(i * step, 0f)).x
-        drawLine(if (i % 10 == 0) GridMajor else GridMinor, Offset(sx, 0f), Offset(sx, h), 1f)
+        for (j in y0..y1) {
+            drawCircle(GridDot, 1.2f, st.toScreen(Offset(i * step, j * step)))
+        }
     }
-    for (j in y0..y1) {
-        val sy = st.toScreen(Offset(0f, j * step)).y
-        drawLine(if (j % 10 == 0) GridMajor else GridMinor, Offset(0f, sy), Offset(w, sy), 1f)
-    }
-    // Eksenler
+}
+
+private fun DrawScope.drawAxes(st: CadState) {
     val o = st.toScreen(Offset.Zero)
-    drawLine(Color(0xFFB71C1C), Offset(0f, o.y), Offset(w, o.y), 1.5f)
-    drawLine(Color(0xFF1B5E20), Offset(o.x, 0f), Offset(o.x, h), 1.5f)
+    val len = 14f
+    drawLine(Color(0xFFB71C1C), Offset(o.x - len, o.y), Offset(o.x + len, o.y), 1.5f)
+    drawLine(Color(0xFF2E7D32), Offset(o.x, o.y - len), Offset(o.x, o.y + len), 1.5f)
 }
 
 private fun DrawScope.drawShape(st: CadState, s: Shape, color: Color, width: Float = 2f) {
@@ -197,7 +213,13 @@ private fun DrawScope.drawShape(st: CadState, s: Shape, color: Color, width: Flo
                 val sp = st.toScreen(p)
                 if (i == 0) path.moveTo(sp.x, sp.y) else path.lineTo(sp.x, sp.y)
             }
+            if (s.closed && s.pts.size > 2) path.close()
             drawPath(path, color, style = Stroke(width))
+        }
+        is Shape.Point -> {
+            val c = st.toScreen(s.p)
+            drawCircle(color, 5f, c, style = Stroke(1.5f))
+            drawCircle(color, 1.5f, c)
         }
     }
 }
@@ -218,78 +240,49 @@ private fun DrawScope.drawCursor(st: CadState) {
     }
 }
 
-// ---- Arayüz -----------------------------------------------------------------
-
-@Composable
-private fun ToggleBtn(text: String, on: Boolean, onClick: () -> Unit) {
-    if (on) FilledTonalButton(onClick) { Text(text, fontSize = 13.sp) }
-    else TextButton(onClick) { Text(text, fontSize = 13.sp) }
-}
-
-@Composable
-private fun Toolbar(st: CadState, onExport: (String) -> Unit) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .background(Color(0xFF23262B))
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 8.dp, vertical = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        Tool.entries.forEach { t ->
-            ToggleBtn("${t.label} (${t.key})", st.tool == t) { st.setTool(t) }
-        }
-        Spacer(Modifier.width(16.dp))
-        ToggleBtn("Izgara (F9)", st.gridSnap) { st.gridSnap = !st.gridSnap }
-        ToggleBtn("Nesne (F3)", st.objectSnap) { st.objectSnap = !st.objectSnap }
-        ToggleBtn("Ortho (F8)", st.ortho) { st.ortho = !st.ortho }
-        Spacer(Modifier.width(16.dp))
-        TextButton({ st.undo() }, enabled = st.doc.canUndo) { Text("Geri al", fontSize = 13.sp) }
-        TextButton({ st.redo() }, enabled = st.doc.canRedo) { Text("Yinele", fontSize = 13.sp) }
-        TextButton({ st.zoomExtents() }) { Text("Sığdır (Home)", fontSize = 13.sp) }
-        Spacer(Modifier.width(16.dp))
-        Button({ onExport(st.doc.toDxf()) }) { Text("DXF olarak kaydet", fontSize = 13.sp) }
-    }
-}
-
-private fun f(v: Float): String = String.format(Locale.US, "%.2f", v)
+// ---- Durum çubuğu -------------------------------------------------------------
 
 @Composable
 private fun StatusBar(st: CadState) {
     val snap = st.currentSnap()
-    val a = st.pending.lastOrNull()
-    val first = st.pending.firstOrNull()
     val p = snap?.p
+    val first = st.pending.firstOrNull()
+    val last = st.pending.lastOrNull()
 
-    val coords = if (p != null) "X ${f(p.x)}  Y ${f(p.y)}" else "—"
-    val info = if (p != null && first != null) when (st.tool) {
-        Tool.Line, Tool.Poly -> {
-            val from = a ?: first
+    val coords = if (p != null) "X: ${num(p.x)}   Y: ${num(p.y)}" else "X: —   Y: —"
+    val measure = if (p != null && first != null) when (st.tool) {
+        Tool.Line, Tool.Poly, Tool.Area, Tool.Ruler, Tool.Move -> {
+            val from = if (st.tool == Tool.Move) first else (last ?: first)
             val d = p - from
-            val ang = Math.toDegrees(atan2(d.y, d.x).toDouble()).toFloat()
-            "  |  Uzunluk ${f(d.getDistance())}  Açı ${f(ang)}°"
+            val ang = Math.toDegrees(kotlin.math.atan2(d.y, d.x).toDouble()).toFloat()
+            "   |   Uzunluk ${num(d.getDistance())}   Açı ${num(ang)}°"
         }
-        Tool.Rect -> "  |  ${f(abs(p.x - first.x))} × ${f(abs(p.y - first.y))}"
-        Tool.Circle -> "  |  Yarıçap ${f((p - first).getDistance())}"
-        Tool.Select -> ""
+        Tool.Rect -> "   |   ${num(abs(p.x - first.x))} × ${num(abs(p.y - first.y))}"
+        Tool.Circle -> "   |   Yarıçap ${num((p - first).getDistance())}"
+        else -> ""
     } else ""
 
-    val hint = when (st.tool) {
-        Tool.Select -> "Tıkla: seç · Del: sil"
-        Tool.Poly -> if (st.pending.isEmpty()) "İlk noktayı tıkla" else "Nokta ekle · Enter/sağ tık: bitir · Esc: iptal"
-        Tool.Line -> if (st.pending.isEmpty()) "Başlangıç noktasını tıkla" else "Sonraki nokta · Esc/sağ tık: bitir"
-        else -> if (st.pending.isEmpty()) "İlk noktayı tıkla" else "İkinci noktayı tıkla · Esc: iptal"
+    val flags = buildString {
+        if (st.gridOn) append("IZGARA  ")
+        if (st.objectSnap) append("NESNE  ")
+        if (st.ortho) append("ORTHO  ")
     }
 
     Row(
-        Modifier.fillMaxWidth().background(Color(0xFF23262B)).padding(horizontal = 12.dp, vertical = 6.dp),
+        Modifier
+            .fillMaxWidth()
+            .background(Color(0xFFF0F0F0))
+            .padding(horizontal = 12.dp, vertical = 5.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Text("$coords$info", color = Color(0xFFCFD8DC), fontSize = 13.sp)
         Text(
-            "$hint  ·  Tekerlek: zoom · Orta tuş: kaydır",
-            color = Color(0xFF90A4AE),
+            "Katman: ${st.doc.layer(st.currentLayer).name}   |   $coords$measure",
+            color = Color(0xFF263238),
+            fontSize = 12.sp,
+        )
+        Text(
+            "$flags${st.hint()}",
+            color = Color(0xFF455A64),
             fontSize = 12.sp,
         )
     }

@@ -2,11 +2,13 @@ package com.example.minicad
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.IntSize
 import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -17,20 +19,24 @@ data class Snap(val p: Offset, val kind: Kind) {
 
 /** Görünüm (zoom/pan), aktif araç, yakalama ayarları ve fare/klavye eylemleri. */
 class CadState(val doc: CadDocument) {
-    var tool by mutableStateOf(Tool.Line)
+    var tool by mutableStateOf(Tool.Select)
     var scale by mutableFloatStateOf(2f)          // piksel / mm
     var origin by mutableStateOf(Offset.Zero)      // dünya (0,0) noktasının ekran konumu
     var cursor by mutableStateOf<Offset?>(null)    // ekran koordinatı
     var pending by mutableStateOf<List<Offset>>(emptyList())
     var selected by mutableStateOf<Int?>(null)
-    var gridSnap by mutableStateOf(true)
+    var currentLayer by mutableIntStateOf(0)
+    var gridOn by mutableStateOf(false)            // ızgarayı göster + ızgaraya yakala
     var objectSnap by mutableStateOf(true)
     var ortho by mutableStateOf(false)
     var canvasSize by mutableStateOf(IntSize.Zero)
+    var infoText by mutableStateOf<String?>(null)  // bilgi penceresi metni
 
     private val baseGrid = 10f
     private val snapRadiusPx = 12f
     private var initialized = false
+
+    // ---- Dönüşümler ---------------------------------------------------------
 
     fun toScreen(w: Offset) = Offset(w.x * scale + origin.x, origin.y - w.y * scale)
     fun toWorld(p: Offset) = Offset((p.x - origin.x) / scale, (origin.y - p.y) / scale)
@@ -51,6 +57,17 @@ class CadState(val doc: CadDocument) {
         }
     }
 
+    // ---- Katman yardımcıları -----------------------------------------------
+
+    private fun isVisible(s: Shape) = doc.layer(s.layer).visible
+    private fun isPickable(s: Shape) = doc.layer(s.layer).let { it.visible && !it.locked }
+
+    private val isDrawingTool: Boolean
+        get() = when (tool) {
+            Tool.Line, Tool.Poly, Tool.Area, Tool.Point, Tool.Rect, Tool.Circle -> true
+            else -> false
+        }
+
     // ---- Yakalama ----------------------------------------------------------
 
     fun currentSnap(): Snap? {
@@ -58,7 +75,7 @@ class CadState(val doc: CadDocument) {
         if (objectSnap) {
             var best: Offset? = null
             var bestDist = snapRadiusPx
-            val candidates = doc.shapes.flatMap { it.snapPoints() } + pending
+            val candidates = doc.shapes.filter { isVisible(it) }.flatMap { it.snapPoints() } + pending
             for (p in candidates) {
                 val d = (toScreen(p) - c).getDistance()
                 if (d < bestDist) { bestDist = d; best = p }
@@ -67,13 +84,17 @@ class CadState(val doc: CadDocument) {
         }
         var w = toWorld(c)
         var kind = Snap.Kind.Free
-        if (gridSnap) {
+        if (gridOn) {
             val g = gridSpacing()
             w = Offset((w.x / g).roundToInt() * g, (w.y / g).roundToInt() * g)
             kind = Snap.Kind.Grid
         }
         val last = pending.lastOrNull()
-        if (ortho && last != null && tool != Tool.Circle && tool != Tool.Rect) {
+        val orthoTool = when (tool) {
+            Tool.Line, Tool.Poly, Tool.Area, Tool.Move, Tool.Ruler -> true
+            else -> false
+        }
+        if (ortho && last != null && orthoTool) {
             w = if (abs(w.x - last.x) >= abs(w.y - last.y)) Offset(w.x, last.y) else Offset(last.x, w.y)
         }
         return Snap(w, kind)
@@ -83,61 +104,120 @@ class CadState(val doc: CadDocument) {
         val sp = currentSnap()?.p ?: return null
         val a = pending.firstOrNull() ?: return null
         return when (tool) {
-            Tool.Line -> Shape.Line(a, sp)
-            Tool.Rect -> Shape.Rect(a, sp)
-            Tool.Circle -> Shape.Circle(a, (sp - a).getDistance())
-            Tool.Poly -> Shape.Poly(pending + sp)
-            Tool.Select -> null
+            Tool.Line, Tool.Ruler -> Shape.Line(a, sp, currentLayer)
+            Tool.Rect, Tool.ZoomWindow -> Shape.Rect(a, sp, currentLayer)
+            Tool.Circle -> Shape.Circle(a, (sp - a).getDistance(), currentLayer)
+            Tool.Poly -> Shape.Poly(pending + sp, false, currentLayer)
+            Tool.Area -> Shape.Poly(pending + sp, true, currentLayer)
+            Tool.Move -> {
+                val sel = selected
+                val shape = if (sel != null) doc.shapes.getOrNull(sel) else null
+                shape?.translate(sp - a)
+            }
+            else -> null
         }
     }
 
     // ---- Eylemler ----------------------------------------------------------
 
-    @JvmName("changeTool")
-    fun setTool(t: Tool) {
+    fun selectTool(t: Tool) {
         tool = t
         pending = emptyList()
-        if (t != Tool.Select) selected = null
+        if (t != Tool.Move) selected = null
     }
 
     fun click() {
         val c = cursor ?: return
-        if (tool == Tool.Select) {
-            selected = pick(c)
+        when (tool) {
+            Tool.Select -> { selected = pick(c); return }
+            Tool.Delete -> {
+                pick(c)?.let { doc.removeAt(it) }
+                selected = null
+                return
+            }
+            Tool.Info -> {
+                val i = pick(c)
+                selected = i
+                if (i != null) {
+                    val s = doc.shapes[i]
+                    infoText = s.describe(doc.layer(s.layer).name)
+                }
+                return
+            }
+            else -> Unit
+        }
+        if (isDrawingTool && !doc.layer(currentLayer).let { it.visible && !it.locked }) {
+            infoText = "Geçerli katman gizli ya da kilitli. Çizim yapmak için başka bir katman seçin."
             return
         }
         val p = currentSnap()?.p ?: return
-        if (tool == Tool.Poly) {
-            pending = pending + p
-            return
+        when (tool) {
+            Tool.Xyz -> infoText = "X: ${num(p.x, 3)}\nY: ${num(p.y, 3)}"
+            Tool.Point -> doc.add(Shape.Point(p, currentLayer))
+            Tool.Poly, Tool.Area -> pending = pending + p
+            Tool.Move -> {
+                val sel = selected
+                if (sel == null) {
+                    selected = pick(c)
+                } else if (pending.isEmpty()) {
+                    pending = listOf(p)
+                } else {
+                    val d = p - pending[0]
+                    doc.shapes.getOrNull(sel)?.let { doc.replaceAt(sel, it.translate(d)) }
+                    pending = emptyList()
+                }
+            }
+            Tool.Line, Tool.Rect, Tool.Circle, Tool.Ruler, Tool.ZoomWindow -> twoPoint(p)
+            else -> Unit
         }
+    }
+
+    private fun twoPoint(p: Offset) {
         if (pending.isEmpty()) {
             pending = listOf(p)
             return
         }
         val a = pending[0]
         when (tool) {
-            Tool.Line -> if (a != p) doc.add(Shape.Line(a, p))
-            Tool.Rect -> if (a.x != p.x && a.y != p.y) doc.add(Shape.Rect(a, p))
+            Tool.Line -> if (a != p) doc.add(Shape.Line(a, p, currentLayer))
+            Tool.Rect -> if (a.x != p.x && a.y != p.y) doc.add(Shape.Rect(a, p, currentLayer))
             Tool.Circle -> {
                 val r = (p - a).getDistance()
-                if (r > 0f) doc.add(Shape.Circle(a, r))
+                if (r > 0f) doc.add(Shape.Circle(a, r, currentLayer))
             }
+            Tool.Ruler -> {
+                val d = p - a
+                val ang = Math.toDegrees(atan2(d.y, d.x).toDouble()).toFloat()
+                infoText = "Uzaklık: ${num(d.getDistance(), 3)}\nΔX: ${num(d.x, 3)}\nΔY: ${num(d.y, 3)}\nAçı: ${num(ang)}°"
+            }
+            Tool.ZoomWindow -> zoomToRect(a, p)
             else -> Unit
         }
         // Çizgi aracı zincir halinde devam eder (Esc / sağ tık ile biter).
         pending = if (tool == Tool.Line && a != p) listOf(p) else emptyList()
     }
 
-    /** Sağ tık / Enter: polyline'ı bitirir, aksi halde bekleyen işlemi iptal eder. */
+    /** Enter: polyline / alanı bitirir. */
     fun finish() {
-        if (tool == Tool.Poly && pending.size >= 2) doc.add(Shape.Poly(pending))
+        if (tool == Tool.Poly && pending.size >= 2) doc.add(Shape.Poly(pending, false, currentLayer))
+        if (tool == Tool.Area && pending.size >= 3) doc.add(Shape.Poly(pending, true, currentLayer))
         pending = emptyList()
     }
 
-    fun cancel() {
-        pending = emptyList()
-        selected = null
+    /** Sağ tık: çoklu doğru / alan için bitir, diğerlerinde iptal et. */
+    fun rightClick() {
+        if (tool == Tool.Poly || tool == Tool.Area) finish() else escape()
+    }
+
+    /** Esc: önce bekleyen işlemi iptal eder, sonra seçimi kaldırıp Seç aracına döner. */
+    fun escape() {
+        if (pending.isNotEmpty()) {
+            pending = emptyList()
+        } else {
+            selected = null
+            infoText = null
+            tool = Tool.Select
+        }
     }
 
     fun deleteSelected() {
@@ -154,39 +234,94 @@ class CadState(val doc: CadDocument) {
         var best: Int? = null
         var bestD = tol
         doc.shapes.forEachIndexed { i, s ->
-            val d = s.distanceTo(w)
-            if (d < bestD) { bestD = d; best = i }
+            if (isPickable(s)) {
+                val d = s.distanceTo(w)
+                if (d < bestD) { bestD = d; best = i }
+            }
         }
         return best
     }
 
+    fun hint(): String = when (tool) {
+        Tool.Select -> "Nesne seçmek için tıklayın · Del: sil"
+        Tool.Delete -> "Silinecek nesneyi tıklayın"
+        Tool.Info -> "Özelliklerini görmek için nesneyi tıklayın"
+        Tool.Xyz -> "Koordinatını öğrenmek için noktayı tıklayın"
+        Tool.Point -> "Nokta yerini tıklayın"
+        Tool.Move -> when {
+            selected == null -> "Taşınacak nesneyi tıklayın"
+            pending.isEmpty() -> "Taban noktasını tıklayın"
+            else -> "Hedef noktayı tıklayın"
+        }
+        Tool.Poly -> if (pending.isEmpty()) "İlk noktayı tıklayın" else "Nokta ekleyin · Enter/sağ tık: bitir · Esc: iptal"
+        Tool.Area -> if (pending.isEmpty()) "İlk köşeyi tıklayın" else "Köşe ekleyin · Enter/sağ tık: kapat · Esc: iptal"
+        Tool.Line -> if (pending.isEmpty()) "Başlangıç noktasını tıklayın" else "Sonraki nokta · Esc/sağ tık: bitir"
+        Tool.ZoomWindow, Tool.Ruler, Tool.Rect, Tool.Circle ->
+            if (pending.isEmpty()) "İlk noktayı tıklayın" else "İkinci noktayı tıklayın · Esc: iptal"
+    }
+
     // ---- Görünüm -----------------------------------------------------------
 
+    private val viewHistory = ArrayDeque<Pair<Float, Offset>>()
+    private var lastViewActivity = 0L
+
+    /** Peş peşe zoom/pan hareketlerini tek bir geçmiş kaydına indirger. */
+    private fun markViewChange(force: Boolean = false) {
+        val now = System.nanoTime()
+        if (force || now - lastViewActivity > 500_000_000L) {
+            viewHistory.addLast(scale to origin)
+            if (viewHistory.size > 30) viewHistory.removeFirst()
+        }
+        lastViewActivity = now
+    }
+
+    fun previousView() {
+        val v = viewHistory.removeLastOrNull() ?: return
+        scale = v.first
+        origin = v.second
+    }
+
+    fun panBy(delta: Offset) {
+        markViewChange()
+        origin += delta
+    }
+
     fun zoomAt(pos: Offset, factor: Float) {
+        markViewChange()
         val w = toWorld(pos)
-        val ns = (scale * factor).coerceIn(0.01f, 500f)
+        val ns = (scale * factor).coerceIn(0.01f, 2000f)
         scale = ns
         origin = Offset(pos.x - w.x * ns, pos.y + w.y * ns)
     }
 
-    fun zoomExtents() {
+    private fun fitBounds(minX: Float, maxX: Float, minY: Float, maxY: Float, margin: Float) {
         val size = canvasSize
         if (size.width == 0 || size.height == 0) return
-        val pts = doc.shapes.flatMap { it.snapPoints() }
-        if (pts.isEmpty()) {
-            scale = 2f
-            origin = Offset(60f, size.height - 60f)
-            return
-        }
-        val minX = pts.minOf { it.x }; val maxX = pts.maxOf { it.x }
-        val minY = pts.minOf { it.y }; val maxY = pts.maxOf { it.y }
+        markViewChange(force = true)
         val bw = max(maxX - minX, 1f)
         val bh = max(maxY - minY, 1f)
-        val margin = 60f
-        val s = min((size.width - 2 * margin) / bw, (size.height - 2 * margin) / bh).coerceIn(0.01f, 500f)
+        val s = min((size.width - 2 * margin) / bw, (size.height - 2 * margin) / bh).coerceIn(0.01f, 2000f)
         scale = s
         val cx = (minX + maxX) / 2f
         val cy = (minY + maxY) / 2f
         origin = Offset(size.width / 2f - cx * s, size.height / 2f + cy * s)
+    }
+
+    fun zoomToRect(a: Offset, b: Offset) {
+        fitBounds(min(a.x, b.x), max(a.x, b.x), min(a.y, b.y), max(a.y, b.y), 20f)
+    }
+
+    /** "Limit Bul": tüm görünür nesneleri ekrana sığdırır. */
+    fun zoomExtents() {
+        val size = canvasSize
+        if (size.width == 0 || size.height == 0) return
+        val pts = doc.shapes.filter { isVisible(it) }.flatMap { it.snapPoints() }
+        if (pts.isEmpty()) {
+            markViewChange(force = true)
+            scale = 2f
+            origin = Offset(60f, size.height - 60f)
+            return
+        }
+        fitBounds(pts.minOf { it.x }, pts.maxOf { it.x }, pts.minOf { it.y }, pts.maxOf { it.y }, 60f)
     }
 }

@@ -1,0 +1,198 @@
+package com.example.minicad
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+private val PanelInk = Color(0xFF263238)
+private val PanelTitle = Color(0xFF1A3A6B)
+private val PanelLine = Color(0xFFD0D0D0)
+
+@Composable
+fun LayerPanel(st: CadState, modifier: Modifier = Modifier) {
+    var showAdd by remember { mutableStateOf(false) }
+
+    Column(modifier.background(Color.White)) {
+        Text(
+            "Katman Yöneticisi",
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Bold,
+            color = PanelTitle,
+            modifier = Modifier.padding(start = 12.dp, top = 10.dp, bottom = 8.dp),
+        )
+
+        // Araç satırı: + / −
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            PanelButton("+") { showAdd = true }
+            PanelButton("−") {
+                val id = st.currentLayer
+                if (st.doc.removeLayer(id)) {
+                    st.currentLayer = 0
+                } else {
+                    st.infoText = "Katman silinemedi. Katman 0 ve içinde nesne bulunan katmanlar silinemez."
+                }
+            }
+        }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(PanelLine))
+
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            st.doc.layers.forEach { layer -> LayerRow(st, layer) }
+        }
+    }
+
+    if (showAdd) {
+        var name by remember { mutableStateOf("Katman ${st.doc.layers.size}") }
+        AlertDialog(
+            onDismissRequest = { showAdd = false },
+            title = { Text("Yeni katman") },
+            text = {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    singleLine = true,
+                    label = { Text("Katman adı") },
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val n = name.trim()
+                    if (n.isNotEmpty()) st.currentLayer = st.doc.addLayer(n)
+                    showAdd = false
+                }) { Text("Ekle") }
+            },
+            dismissButton = { TextButton(onClick = { showAdd = false }) { Text("İptal") } },
+        )
+    }
+}
+
+@Composable
+private fun PanelButton(label: String, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .size(28.dp)
+            .background(Color(0xFFF0F0F0))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, fontSize = 18.sp, color = PanelInk)
+    }
+}
+
+@Composable
+private fun LayerRow(st: CadState, layer: Layer) {
+    val isCurrent = st.currentLayer == layer.id
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(30.dp)
+            .background(if (isCurrent) Color(0xFFDDEBF7) else Color.Transparent)
+            .clickable { st.currentLayer = layer.id }
+            .padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            layer.name,
+            fontSize = 13.sp,
+            color = if (layer.visible) PanelInk else Color(0xFF9E9E9E),
+            fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal,
+            maxLines = 1,
+            modifier = Modifier.weight(1f),
+        )
+        // Renk (tıklayınca sıradaki renge geçer)
+        Box(
+            Modifier
+                .size(16.dp)
+                .background(layer.color, CircleShape)
+                .clickable { st.doc.updateLayer(layer.id) { it.copy(color = st.doc.nextColor(it.color)) } },
+        )
+        Spacer(Modifier.width(8.dp))
+        // Görünürlük
+        Box(Modifier.clickable { st.doc.updateLayer(layer.id) { it.copy(visible = !it.visible) } }.padding(2.dp)) {
+            EyeIcon(layer.visible)
+        }
+        Spacer(Modifier.width(4.dp))
+        // Kilit
+        Box(Modifier.clickable { st.doc.updateLayer(layer.id) { it.copy(locked = !it.locked) } }.padding(2.dp)) {
+            LockIcon(layer.locked)
+        }
+    }
+}
+
+@Composable
+private fun EyeIcon(visible: Boolean) {
+    val color = if (visible) Color(0xFF455A64) else Color(0xFFB0BEC5)
+    Canvas(Modifier.size(18.dp)) {
+        val s = size.minDimension / 18f
+        drawOval(
+            color,
+            topLeft = Offset(1f * s, 4f * s),
+            size = Size(16f * s, 10f * s),
+            style = Stroke(width = 1.6f * s),
+        )
+        if (visible) {
+            drawCircle(color, 2.6f * s, Offset(9f * s, 9f * s))
+        } else {
+            drawLine(
+                color, Offset(2f * s, 16f * s), Offset(16f * s, 2f * s),
+                strokeWidth = 1.8f * s, cap = StrokeCap.Round,
+            )
+        }
+    }
+}
+
+@Composable
+private fun LockIcon(locked: Boolean) {
+    val color = if (locked) Color(0xFF37474F) else Color(0xFFB0BEC5)
+    Canvas(Modifier.size(18.dp)) {
+        val s = size.minDimension / 18f
+        // Gövde
+        drawRect(color, topLeft = Offset(3f * s, 8f * s), size = Size(12f * s, 8f * s))
+        // Kulp (kilitliyse kapalı, değilse yana kaymış)
+        val x = if (locked) 5f else 8f
+        drawArc(
+            color = color,
+            startAngle = 180f,
+            sweepAngle = 180f,
+            useCenter = false,
+            topLeft = Offset(x * s, 1.5f * s),
+            size = Size(8f * s, 10f * s),
+            style = Stroke(width = 1.8f * s),
+        )
+    }
+}
