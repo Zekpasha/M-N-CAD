@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- HARECAD simgesi: elinde GNSS (GPS) çubuğu tutan haritacı silüeti -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Kafa -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M37,35a7,7 0 1,0 14,0a7,7 0 1,0 -14,0z" />
+
+    <!-- Gövde ve bacaklar -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M33,45L55,45Q58,45 58,48L58,64L52,64L52,84L46,84L46,68L42,68L42,84L36,84L36,64L30,64L30,48Q30,45 33,45Z" />
+
+    <!-- Çubuğu tutan kol -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,46L69,53L67,58L52,52Z" />
+
+    <!-- GNSS çubuğu -->
+    <path
+        android:fillColor="#FFA726"
+        android:pathData="M68.5,34L71.5,34L71.5,84L68.5,84Z" />
+
+    <!-- Çubuk ucu -->
+    <path
+        android:fillColor="#FFA726"
+        android:pathData="M68.5,84L70,88L71.5,84Z" />
+
+    <!-- Anten tabanı -->
+    <path
+        android:fillColor="#FFA726"
+        android:pathData="M62,34L78,34L78,37L62,37Z" />
+
+    <!-- Anten kubbesi -->
+    <path
+        android:fillColor="#FFA726"
+        android:pathData="M63,34a7,7 0 0,1 14,0z" />
+
+    <!-- Uydu sinyali -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFA726"
+        android:strokeWidth="2"
+        android:strokeLineCap="round"
+        android:pathData="M60,24Q70,15 80,24" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFA726"
+        android:strokeWidth="2"
+        android:strokeLineCap="round"
+        android:pathData="M56,20Q70,8 84,20" />
+</vector>

@@ -43,17 +43,17 @@ import androidx.compose.ui.unit.sp
 
 // ---- Renkler ------------------------------------------------------------------
 
-private val InkColor = Color(0xFF263238)
-private val MutedColor = Color(0xFF607D8B)
-private val LineColor = Color(0xFFD0D0D0)
-private val Coral = Color(0xFFEF6C57)
-private val Slate = Color(0xFF455A64)
+private val InkColor = Hc.Ink
+private val MutedColor = Hc.Muted
+private val LineColor = Hc.Line
+private val Coral = Hc.Accent
+private val Slate = Hc.IconDark
 
 // ---- İkonlar (kendi çizdiğimiz basit vektör ikonlar) ---------------------------
 
 enum class Ico {
     Line, Poly, Area, Point, Circle, Arc, Text, Rect, Info, Xyz, Ruler, Delete, Move, Select,
-    Fit, Redraw, Prev, ZoomWin, New, Save, Undo, Redo, Grid, Snap, Ortho,
+    Fit, Redraw, Prev, ZoomWin, New, Save, Undo, Redo, Grid, Snap, Ortho, Open,
 }
 
 @Composable
@@ -176,6 +176,10 @@ private fun DrawScope.drawIco(ico: Ico, alpha: Float) {
             poly(d, true, 8f, 4f, 19f, 4f, 25f, 10f, 25f, 28f, 8f, 28f)
             poly(c, false, 19f, 4f, 19f, 10f, 25f, 10f)
         }
+        Ico.Open -> {
+            poly(d, true, 4f, 8f, 12f, 8f, 15f, 12f, 27f, 12f, 27f, 26f, 4f, 26f)
+            poly(c, false, 4f, 26f, 8f, 17f, 30f, 17f)
+        }
         Ico.Save -> {
             poly(d, true, 5f, 5f, 24f, 5f, 27f, 8f, 27f, 27f, 5f, 27f)
             drawRect(c, topLeft = p(10f, 5f), size = Size(11f * s, 7f * s), style = stroke)
@@ -226,8 +230,8 @@ fun RibbonButton(
     Column(
         Modifier
             .width(64.dp)
-            .background(if (active) Color(0xFFDCEBFA) else Color.Transparent, shape)
-            .border(1.dp, if (active) Color(0xFF90B8E0) else Color.Transparent, shape)
+            .background(if (active) Hc.Active else Color.Transparent, shape)
+            .border(1.dp, if (active) Hc.ActiveBorder else Color.Transparent, shape)
             .clickable(enabled = enabled, onClick = onClick)
             .padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -238,7 +242,7 @@ fun RibbonButton(
             label,
             fontSize = 12.sp,
             lineHeight = 14.sp,
-            color = if (enabled) InkColor else Color(0xFF9E9E9E),
+            color = if (enabled) InkColor else Hc.Disabled,
             textAlign = TextAlign.Center,
             maxLines = 2,
             minLines = 2,
@@ -271,10 +275,10 @@ private enum class RibbonTab(val label: String) {
 }
 
 @Composable
-fun Ribbon(st: CadState, onExport: (String) -> Unit) {
+fun Ribbon(st: CadState, onExport: (String) -> Unit, onOpen: () -> Unit) {
     var tab by remember { mutableStateOf(RibbonTab.Giris) }
 
-    Column(Modifier.fillMaxWidth().background(Color(0xFFF3F3F3))) {
+    Column(Modifier.fillMaxWidth().background(Hc.TabStrip)) {
         // Sekmeler
         Row(
             Modifier.fillMaxWidth().padding(start = 8.dp, top = 4.dp),
@@ -288,7 +292,7 @@ fun Ribbon(st: CadState, onExport: (String) -> Unit) {
                     fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
                     color = InkColor,
                     modifier = Modifier
-                        .background(if (sel) Color.White else Color.Transparent)
+                        .background(if (sel) Hc.Panel else Color.Transparent)
                         .clickable { tab = t }
                         .padding(horizontal = 14.dp, vertical = 5.dp),
                 )
@@ -300,7 +304,7 @@ fun Ribbon(st: CadState, onExport: (String) -> Unit) {
         Row(
             Modifier
                 .fillMaxWidth()
-                .background(Color.White)
+                .background(Hc.Panel)
                 .horizontalScroll(rememberScrollState())
                 .padding(vertical = 4.dp),
             horizontalArrangement = Arrangement.Start,
@@ -312,6 +316,7 @@ fun Ribbon(st: CadState, onExport: (String) -> Unit) {
                             st.selectTool(Tool.Select)
                             st.doc.clear()
                         }
+                        RibbonButton("Aç (DXF)", Ico.Open) { onOpen() }
                         RibbonButton("DXF Kaydet", Ico.Save) { onExport(st.doc.toDxf()) }
                     }
                     RibbonGroup("Geçmiş") {
@@ -378,18 +383,21 @@ fun Ribbon(st: CadState, onExport: (String) -> Unit) {
 
 /** Ribbon'un altındaki küçük hızlı erişim çubuğu. */
 @Composable
-fun QuickBar(st: CadState, onExport: (String) -> Unit) {
+fun QuickBar(st: CadState, onExport: (String) -> Unit, onOpen: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().background(Color(0xFFF7F7F7)).padding(horizontal = 8.dp, vertical = 2.dp),
+        Modifier.fillMaxWidth().background(Hc.Panel2).padding(horizontal = 8.dp, vertical = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         QuickIcon(Ico.New, true) { st.selectTool(Tool.Select); st.doc.clear() }
+        QuickIcon(Ico.Open, true) { onOpen() }
         QuickIcon(Ico.Save, true) { onExport(st.doc.toDxf()) }
         QuickIcon(Ico.Undo, st.doc.canUndo) { st.undo() }
         QuickIcon(Ico.Redo, st.doc.canRedo) { st.redo() }
         QuickIcon(Ico.Select, true) { st.selectTool(Tool.Select) }
         QuickIcon(Ico.Fit, true) { st.zoomExtents() }
+        Spacer(Modifier.width(16.dp))
+        Text("HARECAD", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Hc.Title)
     }
 }
 

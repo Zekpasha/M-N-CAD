@@ -13,7 +13,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-data class Snap(val p: Offset, val kind: Kind) {
+data class Snap(val p: Offset, val kind: Kind, val type: SnapType? = null) {
     enum class Kind { Free, Grid, Point }
 }
 
@@ -28,6 +28,9 @@ class CadState(val doc: CadDocument) {
     var currentLayer by mutableIntStateOf(0)
     var gridOn by mutableStateOf(false)            // ızgarayı göster + ızgaraya yakala
     var objectSnap by mutableStateOf(true)
+    var snapTypes by mutableStateOf(
+        setOf(SnapType.End, SnapType.Mid, SnapType.Center, SnapType.Quadrant, SnapType.Node, SnapType.Intersection),
+    )
     var ortho by mutableStateOf(false)
     var canvasSize by mutableStateOf(IntSize.Zero)
     var infoText by mutableStateOf<String?>(null)  // bilgi penceresi metni
@@ -70,17 +73,73 @@ class CadState(val doc: CadDocument) {
 
     // ---- Yakalama ----------------------------------------------------------
 
+    private fun objectSnapAt(c: Offset): Pair<Offset, SnapType>? {
+        val visible = doc.shapes.filter { isVisible(it) }
+        var best: Pair<Offset, SnapType>? = null
+        var bestDist = snapRadiusPx
+        fun consider(p: Offset, t: SnapType) {
+            val d = (toScreen(p) - c).getDistance()
+            if (d < bestDist) { bestDist = d; best = p to t }
+        }
+        for (s in visible) {
+            for ((p, t) in s.snapCandidates()) if (t in snapTypes) consider(p, t)
+        }
+        if (SnapType.End in snapTypes) pending.forEach { consider(it, SnapType.End) }
+        val cw = toWorld(c)
+        val tol = snapRadiusPx / scale
+        if (SnapType.Intersection in snapTypes) {
+            val segs = visible
+                .filter { it.distanceTo(cw) < tol }
+                .flatMap { it.lineSegments() }
+                .filter { distToSegment(cw, it.first, it.second) < tol }
+                .take(60)
+            for (i in segs.indices) {
+                for (j in i + 1 until segs.size) {
+                    segIntersect(segs[i].first, segs[i].second, segs[j].first, segs[j].second)
+                        ?.let { consider(it, SnapType.Intersection) }
+                }
+            }
+        }
+        if (best == null && SnapType.Nearest in snapTypes) {
+            for (s in visible) s.nearestPoint(cw)?.let { consider(it, SnapType.Nearest) }
+        }
+        return best
+    }
+
+    /** Bir yakalama türünü açıp kapatır; nesne yakalama kapalıysa onu da açar. */
+    fun toggleSnap(t: SnapType) {
+        if (!objectSnap) {
+            objectSnap = true
+            if (t !in snapTypes) snapTypes = snapTypes + t
+            return
+        }
+        snapTypes = if (t in snapTypes) snapTypes - t else snapTypes + t
+    }
+
+    // Aynı karede birkaç kez çağrıldığı için son sonucu önbellekte tutar.
+    private var snapKey: Array<Any?>? = null
+    private var snapVal: Snap? = null
+
     fun currentSnap(): Snap? {
+        val key = arrayOf<Any?>(
+            cursor, scale, origin, doc.shapes, pending, snapTypes, objectSnap,
+            gridOn, ortho, tool, doc.layers,
+        )
+        val prev = snapKey
+        if (prev != null && key.indices.all { i ->
+                if (i == 3 || i == 4 || i == 10) prev[i] === key[i] else prev[i] == key[i]
+            }
+        ) return snapVal
+        val v = computeSnap()
+        snapKey = key
+        snapVal = v
+        return v
+    }
+
+    private fun computeSnap(): Snap? {
         val c = cursor ?: return null
         if (objectSnap) {
-            var best: Offset? = null
-            var bestDist = snapRadiusPx
-            val candidates = doc.shapes.filter { isVisible(it) }.flatMap { it.snapPoints() } + pending
-            for (p in candidates) {
-                val d = (toScreen(p) - c).getDistance()
-                if (d < bestDist) { bestDist = d; best = p }
-            }
-            if (best != null) return Snap(best, Snap.Kind.Point)
+            objectSnapAt(c)?.let { return Snap(it.first, Snap.Kind.Point, it.second) }
         }
         var w = toWorld(c)
         var kind = Snap.Kind.Free
@@ -140,7 +199,7 @@ class CadState(val doc: CadDocument) {
                 selected = i
                 if (i != null) {
                     val s = doc.shapes[i]
-                    infoText = s.describe(doc.layer(s.layer).name)
+                    infoText = s.describe(doc.layer(s.layer).name, doc.originX, doc.originY)
                 }
                 return
             }
@@ -152,7 +211,7 @@ class CadState(val doc: CadDocument) {
         }
         val p = currentSnap()?.p ?: return
         when (tool) {
-            Tool.Xyz -> infoText = "X: ${num(p.x, 3)}\nY: ${num(p.y, 3)}"
+            Tool.Xyz -> infoText = "X: ${num(p.x + doc.originX, 3)}\nY: ${num(p.y + doc.originY, 3)}"
             Tool.Point -> doc.add(Shape.Point(p, currentLayer))
             Tool.Poly, Tool.Area -> pending = pending + p
             Tool.Move -> {
@@ -258,6 +317,25 @@ class CadState(val doc: CadDocument) {
         Tool.Line -> if (pending.isEmpty()) "Başlangıç noktasını tıklayın" else "Sonraki nokta · Esc/sağ tık: bitir"
         Tool.ZoomWindow, Tool.Ruler, Tool.Rect, Tool.Circle ->
             if (pending.isEmpty()) "İlk noktayı tıklayın" else "İkinci noktayı tıklayın · Esc: iptal"
+    }
+
+    /** Ayrıştırılan DXF'i çizime yükler ve ekrana sığdırır. */
+    fun applyImport(name: String, r: DxfImportResult) {
+        doc.load(r.shapes, r.layers, r.originX, r.originY)
+        currentLayer = 0
+        selected = null
+        pending = emptyList()
+        zoomExtents()
+        val sb = StringBuilder("$name\n${r.shapes.size} nesne, ${r.layers.size} katman yüklendi.")
+        if (r.skipped.isNotEmpty()) {
+            sb.append("\n\nDesteklenmediği için atlanan: ")
+            sb.append(r.skipped.entries.joinToString(", ") { "${it.key} ×${it.value}" })
+        }
+        if (r.bulgeCount > 0) sb.append("\n\n${r.bulgeCount} yaylı polyline kenarı düz çizgi olarak alındı.")
+        if (r.originX != 0.0 || r.originY != 0.0) {
+            sb.append("\n\nBüyük koordinatlar için yerel orijin kullanılıyor. Durum çubuğu ve DXF kaydı gerçek koordinatları verir.")
+        }
+        infoText = sb.toString()
     }
 
     // ---- Görünüm -----------------------------------------------------------

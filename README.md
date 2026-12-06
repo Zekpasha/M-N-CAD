@@ -1,4 +1,4 @@
-# MiniCAD — Android için 2D CAD (Kotlin + Jetpack Compose)
+# HARECAD — Android için 2D CAD (Kotlin + Jetpack Compose)
 
 Samsung DeX'te klavye ve fare ile çalışacak şekilde tasarlandı.
 
@@ -20,7 +20,15 @@ Sürümler (AGP 8.5.2, Kotlin 2.0.20, Compose BOM 2024.09.00) Android Studio'nun
 
 ## Arayüz
 
-Netcad tarzı düzen: üstte sekmeli ribbon (Dosya, Giriş, Düzenle, Görünüm), solda Katman Yöneticisi, ortada siyah çizim alanı, altta durum çubuğu.
+Netcad tarzı koyu tema: üstte sekmeli ribbon (Dosya, Giriş, Düzenle, Görünüm), solda Katman Yöneticisi, ortada siyah çizim alanı, altta durum çubuğu.
+
+## Nokta yakalama çubuğu
+
+Ribbon'un altında: **Nesne (F3)** ana anahtarı ve türler: Uç, Orta, Merkez, Çeyrek, Nokta, Kesişim, Yakın; ayrıca Izgara (F9) ve Ortho (F8). Aktif olanlar mavi zeminle vurgulanır; imleçte türüne göre işaret çıkar (kare = uç, üçgen = orta, daire = merkez, eşkenar dörtgen = çeyrek, X = kesişim).
+
+## Dosya açma
+
+**Dosya → Aç (DXF)** ya da Ctrl+O. ASCII DXF okunur: LINE, CIRCLE, POINT, ARC, LWPOLYLINE, POLYLINE. Katman adları ve renkleri korunur. Desteklenmeyenler (TEXT, INSERT, HATCH, SPLINE vb.) atlanır ve açılışta listelenir. Yaylı polyline kenarları düz çizgi olur. İkili (binary) DXF desteklenmez. Büyük (UTM gibi) koordinatlarda hassasiyet için yerel orijin kullanılır; durum çubuğu ve DXF kaydı gerçek koordinatları verir.
 
 ## Kısayollar
 
@@ -37,6 +45,7 @@ Netcad tarzı düzen: üstte sekmeli ribbon (Dosya, Giriş, Düzenle, Görünüm
 | Home | Limit bul (hepsini sığdır) |
 | F3 / F8 / F9 | Nesne yakalama / Ortho / Izgara |
 | Ctrl+Z, Ctrl+Y | Geri al / Yinele |
+| Ctrl+O / Ctrl+S | DXF aç / DXF kaydet |
 
 ## Katmanlar
 
@@ -49,7 +58,10 @@ Sol panelde: satıra tıkla = geçerli katman, renk noktası = sıradaki renk, g
 - `CadScreen.kt`: Canvas çizimi, fare/klavye girişi, durum çubuğu
 - `Ribbon.kt`: ribbon sekmeleri, ikonlar, hızlı erişim çubuğu
 - `LayerPanel.kt`: Katman Yöneticisi
-- `Dxf.kt`: DXF (LINE, CIRCLE, POINT) dışa aktarma
+- `SnapBar.kt`: nokta yakalama çubuğu ve imleç işaretleri
+- `Theme.kt`: koyu tema renkleri
+- `Dxf.kt`: DXF dışa aktarma
+- `DxfImport.kt`: DXF içe aktarma
 - `MainActivity.kt`: dosyaya kaydetme
 
 ## Sıradaki adımlar (öneri)

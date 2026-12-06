@@ -36,15 +36,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private val PanelInk = Color(0xFF263238)
-private val PanelTitle = Color(0xFF1A3A6B)
-private val PanelLine = Color(0xFFD0D0D0)
+private val PanelInk = Hc.Ink
+private val PanelTitle = Hc.Title
+private val PanelLine = Hc.Line
 
 @Composable
 fun LayerPanel(st: CadState, modifier: Modifier = Modifier) {
     var showAdd by remember { mutableStateOf(false) }
 
-    Column(modifier.background(Color.White)) {
+    Column(modifier.background(Hc.Bg)) {
         Text(
             "Katman Yöneticisi",
             fontSize = 13.sp,
@@ -106,7 +106,7 @@ private fun PanelButton(label: String, onClick: () -> Unit) {
     Box(
         Modifier
             .size(28.dp)
-            .background(Color(0xFFF0F0F0))
+            .background(Hc.Panel)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -121,7 +121,7 @@ private fun LayerRow(st: CadState, layer: Layer) {
         Modifier
             .fillMaxWidth()
             .height(30.dp)
-            .background(if (isCurrent) Color(0xFFDDEBF7) else Color.Transparent)
+            .background(if (isCurrent) Hc.Active else Color.Transparent)
             .clickable { st.currentLayer = layer.id }
             .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -129,7 +129,7 @@ private fun LayerRow(st: CadState, layer: Layer) {
         Text(
             layer.name,
             fontSize = 13.sp,
-            color = if (layer.visible) PanelInk else Color(0xFF9E9E9E),
+            color = if (layer.visible) PanelInk else Hc.Disabled,
             fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal,
             maxLines = 1,
             modifier = Modifier.weight(1f),
@@ -156,7 +156,7 @@ private fun LayerRow(st: CadState, layer: Layer) {
 
 @Composable
 private fun EyeIcon(visible: Boolean) {
-    val color = if (visible) Color(0xFF455A64) else Color(0xFFB0BEC5)
+    val color = if (visible) Hc.IconDark else Hc.Disabled
     Canvas(Modifier.size(18.dp)) {
         val s = size.minDimension / 18f
         drawOval(
@@ -178,7 +178,7 @@ private fun EyeIcon(visible: Boolean) {
 
 @Composable
 private fun LockIcon(locked: Boolean) {
-    val color = if (locked) Color(0xFF37474F) else Color(0xFFB0BEC5)
+    val color = if (locked) Hc.IconDark else Hc.Disabled
     Canvas(Modifier.size(18.dp)) {
         val s = size.minDimension / 18f
         // Gövde

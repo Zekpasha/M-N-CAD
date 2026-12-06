@@ -46,6 +46,8 @@ data class Layer(
 
 fun num(v: Float, decimals: Int = 2): String = String.format(Locale.US, "%.${decimals}f", v)
 
+fun num(v: Double, decimals: Int = 2): String = String.format(Locale.US, "%.${decimals}f", v)
+
 fun Shape.Rect.corners(): List<Offset> =
     listOf(Offset(a.x, a.y), Offset(b.x, a.y), Offset(b.x, b.y), Offset(a.x, b.y))
 
@@ -64,15 +66,75 @@ fun Shape.translate(d: Offset): Shape = when (this) {
     is Shape.Point -> copy(p = p + d)
 }
 
-/** Nesne yakalama (snap) noktaları: uç, orta, köşe, merkez, çeyrek noktalar. */
-fun Shape.snapPoints(): List<Offset> = when (this) {
-    is Shape.Line -> listOf(a, b, (a + b) / 2f)
-    is Shape.Rect -> corners()
+enum class SnapType(val label: String) {
+    End("Uç"), Mid("Orta"), Center("Merkez"), Quadrant("Çeyrek"),
+    Node("Nokta"), Intersection("Kesişim"), Nearest("Yakın"),
+}
+
+/** Şeklin çizgi parçaları (kesişim ve en yakın nokta hesabı için). */
+fun Shape.lineSegments(): List<Pair<Offset, Offset>> = when (this) {
+    is Shape.Line -> listOf(a to b)
+    is Shape.Rect -> {
+        val cs = corners()
+        (0 until 4).map { cs[it] to cs[(it + 1) % 4] }
+    }
+    is Shape.Poly -> segments()
+    else -> emptyList()
+}
+
+/** Tür etiketli yakalama noktaları: uç, orta, merkez, çeyrek, nokta. */
+fun Shape.snapCandidates(): List<Pair<Offset, SnapType>> = when (this) {
+    is Shape.Line -> listOf(a to SnapType.End, b to SnapType.End, ((a + b) / 2f) to SnapType.Mid)
+    is Shape.Rect -> {
+        val cs = corners()
+        cs.map { it to SnapType.End } +
+            (0 until 4).map { ((cs[it] + cs[(it + 1) % 4]) / 2f) to SnapType.Mid }
+    }
     is Shape.Circle -> listOf(
-        c, Offset(c.x + r, c.y), Offset(c.x - r, c.y), Offset(c.x, c.y + r), Offset(c.x, c.y - r),
+        c to SnapType.Center,
+        Offset(c.x + r, c.y) to SnapType.Quadrant,
+        Offset(c.x - r, c.y) to SnapType.Quadrant,
+        Offset(c.x, c.y + r) to SnapType.Quadrant,
+        Offset(c.x, c.y - r) to SnapType.Quadrant,
     )
-    is Shape.Poly -> pts
-    is Shape.Point -> listOf(p)
+    is Shape.Poly -> pts.map { it to SnapType.End } +
+        segments().map { ((it.first + it.second) / 2f) to SnapType.Mid }
+    is Shape.Point -> listOf(p to SnapType.Node)
+}
+
+fun Shape.snapPoints(): List<Offset> = snapCandidates().map { it.first }
+
+fun segIntersect(a: Offset, b: Offset, c: Offset, d: Offset): Offset? {
+    val r = b - a
+    val s = d - c
+    val den = r.x * s.y - r.y * s.x
+    if (abs(den) < 1e-9f) return null
+    val qp = c - a
+    val t = (qp.x * s.y - qp.y * s.x) / den
+    val u = (qp.x * r.y - qp.y * r.x) / den
+    if (t < 0f || t > 1f || u < 0f || u > 1f) return null
+    return a + r * t
+}
+
+fun nearestOnSegment(p: Offset, a: Offset, b: Offset): Offset {
+    val ab = b - a
+    val len2 = ab.x * ab.x + ab.y * ab.y
+    if (len2 == 0f) return a
+    val t = (((p.x - a.x) * ab.x + (p.y - a.y) * ab.y) / len2).coerceIn(0f, 1f)
+    return a + ab * t
+}
+
+/** Şekil üzerinde verilen noktaya en yakın nokta. */
+fun Shape.nearestPoint(p: Offset): Offset? = when (this) {
+    is Shape.Circle -> {
+        val d = p - c
+        val len = d.getDistance()
+        if (len == 0f) null else c + d * (r / len)
+    }
+    is Shape.Point -> this.p
+    else -> lineSegments()
+        .minByOrNull { distToSegment(p, it.first, it.second) }
+        ?.let { nearestOnSegment(p, it.first, it.second) }
 }
 
 fun distToSegment(p: Offset, a: Offset, b: Offset): Float {
@@ -113,12 +175,12 @@ private fun polygonArea(pts: List<Offset>): Float {
 }
 
 /** Obje Özellikleri penceresinde gösterilen metin. */
-fun Shape.describe(layerName: String): String = when (this) {
+fun Shape.describe(layerName: String, ox: Double = 0.0, oy: Double = 0.0): String = when (this) {
     is Shape.Line -> {
         val d = b - a
         val ang = Math.toDegrees(kotlin.math.atan2(d.y, d.x).toDouble()).toFloat()
-        "Tür: Çizgi\nKatman: $layerName\nBaşlangıç: ${num(a.x)}, ${num(a.y)}\n" +
-            "Bitiş: ${num(b.x)}, ${num(b.y)}\nUzunluk: ${num(d.getDistance(), 3)}\nAçı: ${num(ang)}°"
+        "Tür: Çizgi\nKatman: $layerName\nBaşlangıç: ${num(a.x + ox)}, ${num(a.y + oy)}\n" +
+            "Bitiş: ${num(b.x + ox)}, ${num(b.y + oy)}\nUzunluk: ${num(d.getDistance(), 3)}\nAçı: ${num(ang)}°"
     }
     is Shape.Rect -> {
         val w = abs(b.x - a.x)
@@ -128,7 +190,7 @@ fun Shape.describe(layerName: String): String = when (this) {
     }
     is Shape.Circle -> {
         val pi = Math.PI.toFloat()
-        "Tür: Daire\nKatman: $layerName\nMerkez: ${num(c.x)}, ${num(c.y)}\nYarıçap: ${num(r, 3)}\n" +
+        "Tür: Daire\nKatman: $layerName\nMerkez: ${num(c.x + ox)}, ${num(c.y + oy)}\nYarıçap: ${num(r, 3)}\n" +
             "Çevre: ${num(2 * pi * r, 3)}\nAlan: ${num(pi * r * r, 3)}"
     }
     is Shape.Poly -> {
@@ -140,7 +202,7 @@ fun Shape.describe(layerName: String): String = when (this) {
             "Tür: Çoklu doğru\nKatman: $layerName\nNokta sayısı: ${pts.size}\nToplam uzunluk: ${num(per, 3)}"
         }
     }
-    is Shape.Point -> "Tür: Nokta\nKatman: $layerName\nX: ${num(p.x, 3)}\nY: ${num(p.y, 3)}"
+    is Shape.Point -> "Tür: Nokta\nKatman: $layerName\nX: ${num(p.x + ox, 3)}\nY: ${num(p.y + oy, 3)}"
 }
 
 /** Çizim, katmanlar + geri al / yinele geçmişi. Şekil listesi değişmezdir; her işlem yeni liste üretir. */
@@ -152,6 +214,12 @@ class CadDocument {
         private set
 
     private var nextLayerId = 1
+
+    /** Büyük koordinatlar için yerel orijin: gerçek koordinat = yerel + origin. */
+    var originX by mutableStateOf(0.0)
+        private set
+    var originY by mutableStateOf(0.0)
+        private set
     private val palette = listOf(
         Color(0xFFEF5350), Color(0xFF66BB6A), Color(0xFF42A5F5), Color(0xFFFFEE58),
         Color(0xFFAB47BC), Color(0xFF26C6DA), Color(0xFFFFA726), Color(0xFFFFFFFF),
@@ -187,6 +255,17 @@ class CadDocument {
     fun nextColor(current: Color): Color {
         val i = palette.indexOf(current)
         return palette[(i + 1) % palette.size]
+    }
+
+    /** Açılan dosyayla tüm çizimi değiştirir (geri alma geçmişi sıfırlanır). */
+    fun load(newShapes: List<Shape>, newLayers: List<Layer>, ox: Double, oy: Double) {
+        undoStack.clear()
+        redoStack.clear()
+        layers = newLayers
+        nextLayerId = (newLayers.maxOfOrNull { it.id } ?: 0) + 1
+        originX = ox
+        originY = oy
+        shapes = newShapes
     }
 
     // ---- Şekiller -----------------------------------------------------------

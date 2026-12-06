@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "MiniCAD"
+rootProject.name = "HARECAD"
 include(":app")

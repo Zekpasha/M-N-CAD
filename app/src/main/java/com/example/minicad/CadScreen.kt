@@ -46,6 +46,8 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.abs
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
@@ -58,26 +60,40 @@ private val SelectColor = Color(0xFFFFA726)
 private val PreviewColor = Color(0xFF4FC3F7)
 
 @Composable
-fun CadScreen(onExport: (String) -> Unit) {
+fun CadScreen(
+    onExport: (String) -> Unit,
+    onOpen: () -> Unit,
+    openedFile: Pair<String, ByteArray>?,
+    onOpenHandled: () -> Unit,
+) {
     val doc = remember { CadDocument() }
     val st = remember { CadState(doc) }
     val focus = remember { FocusRequester() }
 
     LaunchedEffect(Unit) { focus.requestFocus() }
 
-    Column(Modifier.fillMaxSize().background(Color.White)) {
-        Ribbon(st, onExport)
-        QuickBar(st, onExport)
+    LaunchedEffect(openedFile) {
+        val f = openedFile ?: return@LaunchedEffect
+        val res = withContext(Dispatchers.Default) { runCatching { parseDxf(f.second) } }
+        res.onSuccess { st.applyImport(f.first, it) }
+            .onFailure { st.infoText = "Dosya açılamadı: ${it.message}" }
+        onOpenHandled()
+    }
+
+    Column(Modifier.fillMaxSize().background(Hc.Bg)) {
+        Ribbon(st, onExport, onOpen)
+        QuickBar(st, onExport, onOpen)
+        SnapBar(st)
         Row(Modifier.weight(1f).fillMaxWidth()) {
             LayerPanel(st, Modifier.width(230.dp).fillMaxHeight())
-            Box(Modifier.width(1.dp).fillMaxHeight().background(Color(0xFFD0D0D0)))
+            Box(Modifier.width(1.dp).fillMaxHeight().background(Hc.Line))
             Box(Modifier.weight(1f).fillMaxHeight()) {
                 Canvas(
                     Modifier
                         .fillMaxSize()
                         .background(CanvasBg)
                         .onSizeChanged { st.onCanvasSize(it) }
-                        .onKeyEvent { handleKey(st, it) }
+                        .onKeyEvent { handleKey(st, it, onOpen, onExport) }
                         .focusRequester(focus)
                         .focusable()
                         .pointerInput(Unit) {
@@ -130,7 +146,7 @@ fun CadScreen(onExport: (String) -> Unit) {
     st.infoText?.let { text ->
         AlertDialog(
             onDismissRequest = { st.infoText = null },
-            title = { Text(st.tool.label) },
+            title = { Text("HARECAD") },
             text = { Text(text) },
             confirmButton = { TextButton({ st.infoText = null }) { Text("Tamam") } },
         )
@@ -139,12 +155,14 @@ fun CadScreen(onExport: (String) -> Unit) {
 
 // ---- Klavye -----------------------------------------------------------------
 
-private fun handleKey(st: CadState, e: KeyEvent): Boolean {
+private fun handleKey(st: CadState, e: KeyEvent, onOpen: () -> Unit, onExport: (String) -> Unit): Boolean {
     if (e.type != KeyEventType.KeyDown) return false
     if (e.isCtrlPressed) {
         return when (e.key) {
             Key.Z -> { if (e.isShiftPressed) st.redo() else st.undo(); true }
             Key.Y -> { st.redo(); true }
+            Key.O -> { onOpen(); true }
+            Key.S -> { onExport(st.doc.toDxf()); true }
             else -> false
         }
     }
@@ -232,9 +250,7 @@ private fun DrawScope.drawCursor(st: CadState) {
     val snap = st.currentSnap() ?: return
     val sp = st.toScreen(snap.p)
     when (snap.kind) {
-        Snap.Kind.Point -> drawRect(
-            Color(0xFF66BB6A), Offset(sp.x - 6f, sp.y - 6f), Size(12f, 12f), style = Stroke(2f),
-        )
+        Snap.Kind.Point -> snap.type?.let { drawSnapMarker(it, sp, Hc.Marker) }
         Snap.Kind.Grid -> drawCircle(Color(0xFF4FC3F7), 3f, sp)
         Snap.Kind.Free -> Unit
     }
@@ -249,7 +265,7 @@ private fun StatusBar(st: CadState) {
     val first = st.pending.firstOrNull()
     val last = st.pending.lastOrNull()
 
-    val coords = if (p != null) "X: ${num(p.x)}   Y: ${num(p.y)}" else "X: —   Y: —"
+    val coords = if (p != null) "X: ${num(p.x + st.doc.originX)}   Y: ${num(p.y + st.doc.originY)}" else "X: —   Y: —"
     val measure = if (p != null && first != null) when (st.tool) {
         Tool.Line, Tool.Poly, Tool.Area, Tool.Ruler, Tool.Move -> {
             val from = if (st.tool == Tool.Move) first else (last ?: first)
@@ -271,18 +287,18 @@ private fun StatusBar(st: CadState) {
     Row(
         Modifier
             .fillMaxWidth()
-            .background(Color(0xFFF0F0F0))
+            .background(Hc.TabStrip)
             .padding(horizontal = 12.dp, vertical = 5.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Text(
             "Katman: ${st.doc.layer(st.currentLayer).name}   |   $coords$measure",
-            color = Color(0xFF263238),
+            color = Hc.Ink,
             fontSize = 12.sp,
         )
         Text(
-            "$flags${st.hint()}",
-            color = Color(0xFF455A64),
+            st.hint(),
+            color = Hc.Muted,
             fontSize = 12.sp,
         )
     }

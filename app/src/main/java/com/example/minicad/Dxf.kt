@@ -1,9 +1,10 @@
 package com.example.minicad
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import java.util.Locale
 
-private fun dxfNum(v: Float): String = String.format(Locale.US, "%.4f", v)
+private fun dxfNum(v: Double): String = String.format(Locale.US, "%.4f", v)
 
 private fun StringBuilder.pair(code: Int, value: String) {
     append(code).append('\n').append(value).append('\n')
@@ -24,36 +25,56 @@ private fun dxfName(s: String): String {
     return sb.toString().ifEmpty { "0" }
 }
 
-private fun StringBuilder.line(layer: String, a: Offset, b: Offset) {
+/** Katman rengine en yakın ACI (1-7) rengi. */
+private fun aciOf(c: Color): Int =
+    AciColors.entries.minByOrNull { (_, v) ->
+        val dr = v.red - c.red
+        val dg = v.green - c.green
+        val db = v.blue - c.blue
+        dr * dr + dg * dg + db * db
+    }?.key ?: 7
+
+private fun StringBuilder.line(layer: String, a: Offset, b: Offset, ox: Double, oy: Double) {
     pair(0, "LINE"); pair(8, layer)
-    pair(10, dxfNum(a.x)); pair(20, dxfNum(a.y)); pair(30, "0.0")
-    pair(11, dxfNum(b.x)); pair(21, dxfNum(b.y)); pair(31, "0.0")
+    pair(10, dxfNum(a.x + ox)); pair(20, dxfNum(a.y + oy)); pair(30, "0.0")
+    pair(11, dxfNum(b.x + ox)); pair(21, dxfNum(b.y + oy)); pair(31, "0.0")
 }
 
-/** Basit ASCII DXF (ENTITIES bölümü): LINE, CIRCLE, POINT. Katman adları korunur. */
+/** ASCII DXF: katman tablosu + LINE, CIRCLE, POINT. Gerçek koordinatlar (yerel orijin eklenmiş) yazılır. */
 fun CadDocument.toDxf(): String {
+    val ox = originX
+    val oy = originY
     val sb = StringBuilder()
+
+    sb.pair(0, "SECTION"); sb.pair(2, "TABLES")
+    sb.pair(0, "TABLE"); sb.pair(2, "LAYER"); sb.pair(70, layers.size.toString())
+    for (l in layers) {
+        sb.pair(0, "LAYER"); sb.pair(2, dxfName(l.name)); sb.pair(70, "0")
+        sb.pair(62, aciOf(l.color).toString()); sb.pair(6, "CONTINUOUS")
+    }
+    sb.pair(0, "ENDTAB"); sb.pair(0, "ENDSEC")
+
     sb.pair(0, "SECTION"); sb.pair(2, "ENTITIES")
     for (s in shapes) {
         val layer = dxfName(layer(s.layer).name)
         when (s) {
-            is Shape.Line -> sb.line(layer, s.a, s.b)
+            is Shape.Line -> sb.line(layer, s.a, s.b, ox, oy)
             is Shape.Rect -> {
                 val c = s.corners()
-                for (i in 0 until 4) sb.line(layer, c[i], c[(i + 1) % 4])
+                for (i in 0 until 4) sb.line(layer, c[i], c[(i + 1) % 4], ox, oy)
             }
             is Shape.Circle -> {
                 sb.pair(0, "CIRCLE"); sb.pair(8, layer)
-                sb.pair(10, dxfNum(s.c.x)); sb.pair(20, dxfNum(s.c.y)); sb.pair(30, "0.0")
-                sb.pair(40, dxfNum(s.r))
+                sb.pair(10, dxfNum(s.c.x + ox)); sb.pair(20, dxfNum(s.c.y + oy)); sb.pair(30, "0.0")
+                sb.pair(40, dxfNum(s.r.toDouble()))
             }
             is Shape.Poly -> {
-                for (i in 0 until s.pts.size - 1) sb.line(layer, s.pts[i], s.pts[i + 1])
-                if (s.closed && s.pts.size > 2) sb.line(layer, s.pts.last(), s.pts.first())
+                for (i in 0 until s.pts.size - 1) sb.line(layer, s.pts[i], s.pts[i + 1], ox, oy)
+                if (s.closed && s.pts.size > 2) sb.line(layer, s.pts.last(), s.pts.first(), ox, oy)
             }
             is Shape.Point -> {
                 sb.pair(0, "POINT"); sb.pair(8, layer)
-                sb.pair(10, dxfNum(s.p.x)); sb.pair(20, dxfNum(s.p.y)); sb.pair(30, "0.0")
+                sb.pair(10, dxfNum(s.p.x + ox)); sb.pair(20, dxfNum(s.p.y + oy)); sb.pair(30, "0.0")
             }
         }
     }
