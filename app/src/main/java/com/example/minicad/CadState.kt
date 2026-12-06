@@ -93,6 +93,7 @@ class CadState(val doc: CadDocument) {
 
     // ---- Eylemler ----------------------------------------------------------
 
+    @JvmName("changeTool")
     fun setTool(t: Tool) {
         tool = t
         pending = emptyList()
