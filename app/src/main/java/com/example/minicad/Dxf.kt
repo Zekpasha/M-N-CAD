@@ -49,7 +49,7 @@ private fun StringBuilder.line(layer: String, a: Offset, b: Offset, ox: Double, 
     pair(11, dxfNum(b.x + ox)); pair(21, dxfNum(b.y + oy)); pair(31, "0.0")
 }
 
-/** ASCII DXF: katman tablosu + LINE, CIRCLE, POINT. Gerçek koordinatlar (yerel orijin eklenmiş) yazılır. */
+/** ASCII DXF: katman tablosu + LINE, CIRCLE, ARC, POINT (kot Z ile), TEXT/MTEXT. Gerçek koordinatlar (yerel orijin eklenmiş) yazılır. */
 fun CadDocument.toDxf(): String {
     val ox = originX
     val oy = originY
@@ -76,6 +76,13 @@ fun CadDocument.toDxf(): String {
                 sb.pair(0, "CIRCLE"); sb.pair(8, layer)
                 sb.pair(10, dxfNum(s.c.x + ox)); sb.pair(20, dxfNum(s.c.y + oy)); sb.pair(30, "0.0")
                 sb.pair(40, dxfNum(s.r.toDouble()))
+            }
+            is Shape.Arc -> {
+                sb.pair(0, "ARC"); sb.pair(8, layer)
+                sb.pair(10, dxfNum(s.c.x + ox)); sb.pair(20, dxfNum(s.c.y + oy)); sb.pair(30, "0.0")
+                sb.pair(40, dxfNum(s.r.toDouble()))
+                sb.pair(50, dxfNum(norm360(s.start).toDouble()))
+                sb.pair(51, dxfNum(norm360(s.start + s.sweep).toDouble()))
             }
             is Shape.Poly -> {
                 for (i in 0 until s.pts.size - 1) sb.line(layer, s.pts[i], s.pts[i + 1], ox, oy)
@@ -107,7 +114,7 @@ fun CadDocument.toDxf(): String {
             }
             is Shape.Point -> {
                 sb.pair(0, "POINT"); sb.pair(8, layer)
-                sb.pair(10, dxfNum(s.p.x + ox)); sb.pair(20, dxfNum(s.p.y + oy)); sb.pair(30, "0.0")
+                sb.pair(10, dxfNum(s.p.x + ox)); sb.pair(20, dxfNum(s.p.y + oy)); sb.pair(30, dxfNum(s.z ?: 0.0))
             }
         }
     }

@@ -20,6 +20,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -35,6 +36,7 @@ import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.utf16CodePoint
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.isPrimaryPressed
@@ -72,9 +74,8 @@ private val PreviewColor = Color(0xFF4FC3F7)
 
 @Composable
 fun CadScreen(
-    onExport: (String) -> Unit,
-    onOpen: () -> Unit,
-    openedFile: Pair<String, ByteArray>?,
+    io: FileIo,
+    openedFile: OpenedFile?,
     onOpenHandled: () -> Unit,
 ) {
     val doc = remember { CadDocument() }
@@ -86,26 +87,32 @@ fun CadScreen(
 
     LaunchedEffect(openedFile) {
         val f = openedFile ?: return@LaunchedEffect
-        val res = withContext(Dispatchers.Default) { runCatching { parseDxf(f.second) } }
-        res.onSuccess { st.applyImport(f.first, it) }
-            .onFailure { st.infoText = "Dosya açılamadı: ${it.message}" }
+        if (f.kind == "points") {
+            st.pendingPoints = f.name to f.bytes
+            st.dialog = Dlg.PointImport
+        } else {
+            val res = withContext(Dispatchers.Default) { runCatching { parseDxf(f.bytes) } }
+            res.onSuccess { st.applyImport(f.name, it) }
+                .onFailure { st.infoText = "Dosya açılamadı: ${it.message}" }
+        }
         onOpenHandled()
     }
 
     Column(Modifier.fillMaxSize().background(Hc.Bg)) {
-        Ribbon(st, onExport, onOpen)
-        QuickBar(st, onExport, onOpen)
+        Ribbon(st, io)
+        QuickBar(st, io)
         SnapBar(st)
         Row(Modifier.weight(1f).fillMaxWidth()) {
             LayerPanel(st, Modifier.width(230.dp).fillMaxHeight())
             Box(Modifier.width(1.dp).fillMaxHeight().background(Hc.Line))
-            Box(Modifier.weight(1f).fillMaxHeight()) {
+            Box(Modifier.weight(1f).fillMaxHeight().clipToBounds()) {
                 Canvas(
                     Modifier
                         .fillMaxSize()
+                        .clipToBounds()
                         .background(CanvasBg)
                         .onSizeChanged { st.onCanvasSize(it) }
-                        .onKeyEvent { handleKey(st, it, onOpen, onExport) }
+                        .onKeyEvent { handleKey(st, it, io) }
                         .focusRequester(focus)
                         .focusable()
                         .pointerInput(Unit) {
@@ -129,8 +136,13 @@ fun CadScreen(
                                             st.cursor = ch.position
                                             when {
                                                 ev.buttons.isSecondaryPressed -> st.rightClick()
-                                                ev.buttons.isPrimaryPressed || ch.type == PointerType.Touch -> st.click()
+                                                ev.buttons.isPrimaryPressed || ch.type == PointerType.Touch ->
+                                                    st.pointerDown(st.shiftDown)
                                             }
+                                        }
+                                        PointerEventType.Release -> {
+                                            st.cursor = ch.position
+                                            st.pointerUp()
                                         }
                                         PointerEventType.Exit -> st.cursor = null
                                         else -> Unit
@@ -141,19 +153,24 @@ fun CadScreen(
                 ) {
                     if (st.gridOn) drawGrid(st)
                     drawAxes(st)
+                    if (st.paftaShow) drawPaftaFrame(st)
                     st.doc.shapes.forEachIndexed { i, s ->
                         val layer = st.doc.layer(s.layer)
                         if (layer.visible) {
-                            drawShape(st, s, if (i == st.selected) SelectColor else layer.color, tm)
+                            drawShape(st, s, if (i in st.selection) SelectColor else layer.color, tm)
                         }
                     }
-                    st.previewShape()?.let { drawShape(st, it, PreviewColor, tm, 1.5f) }
+                    st.previewShapes().forEach { drawShape(st, it, PreviewColor, tm, 1.5f) }
+                    drawBox(st)
                     drawCursor(st)
                 }
             }
         }
+        CommandBar(st)
         StatusBar(st)
     }
+
+    Dialogs(st)
 
     st.infoText?.let { text ->
         AlertDialog(
@@ -213,16 +230,35 @@ fun CadScreen(
 
 // ---- Klavye -----------------------------------------------------------------
 
-private fun handleKey(st: CadState, e: KeyEvent, onOpen: () -> Unit, onExport: (String) -> Unit): Boolean {
+private fun handleKey(st: CadState, e: KeyEvent, io: FileIo): Boolean {
+    if (e.key == Key.ShiftLeft || e.key == Key.ShiftRight) {
+        st.shiftDown = e.type == KeyEventType.KeyDown
+        return false
+    }
     if (e.type != KeyEventType.KeyDown) return false
     if (e.isCtrlPressed) {
         return when (e.key) {
             Key.Z -> { if (e.isShiftPressed) st.redo() else st.undo(); true }
             Key.Y -> { st.redo(); true }
-            Key.O -> { onOpen(); true }
-            Key.S -> { onExport(st.doc.toDxf()); true }
+            Key.A -> { st.selectAll(); true }
+            Key.O -> { io.openDrawing(); true }
+            Key.S -> { io.saveDxf(st.doc); true }
             else -> false
         }
+    }
+    // Komut satırı: sayı ve koordinat yazmaya başlayınca devreye girer.
+    val ch = e.utf16CodePoint.toChar()
+    if (st.cmdText.isNotEmpty()) {
+        when (e.key) {
+            Key.Enter, Key.NumPadEnter -> { st.submitCommand(); return true }
+            Key.Backspace -> { st.cmdText = st.cmdText.dropLast(1); return true }
+            Key.Escape -> { st.cmdText = ""; return true }
+            else -> Unit
+        }
+        if (ch.code >= 32 && ch.code != 127) { st.cmdText += ch; return true }
+    } else if (ch.isDigit() || ch == '-' || ch == '.' || ch == '@' || ch == ',' || ch == '<') {
+        st.cmdText = ch.toString()
+        return true
     }
     return when (e.key) {
         Key.V -> { st.selectTool(Tool.Select); true }
@@ -232,7 +268,14 @@ private fun handleKey(st: CadState, e: KeyEvent, onOpen: () -> Unit, onExport: (
         Key.N -> { st.selectTool(Tool.Point); true }
         Key.R -> { st.selectTool(Tool.Rect); true }
         Key.C -> { st.selectTool(Tool.Circle); true }
+        Key.Y -> { st.selectTool(Tool.Arc); true }
         Key.M -> { st.selectTool(Tool.Move); true }
+        Key.O -> { st.selectTool(Tool.Copy); true }
+        Key.D -> { st.selectTool(Tool.Rotate); true }
+        Key.S -> { st.selectTool(Tool.Scale); true }
+        Key.B -> { st.selectTool(Tool.Parallel); true }
+        Key.E -> { st.selectTool(Tool.Trim); true }
+        Key.U -> { st.selectTool(Tool.Extend); true }
         Key.I -> { st.selectTool(Tool.Info); true }
         Key.X -> { st.selectTool(Tool.Xyz); true }
         Key.K -> { st.selectTool(Tool.Ruler); true }
@@ -284,6 +327,16 @@ private fun DrawScope.drawShape(st: CadState, s: Shape, color: Color, tm: TextMe
             drawRect(color, topLeft, sz, style = Stroke(width))
         }
         is Shape.Circle -> drawCircle(color, s.r * st.scale, st.toScreen(s.c), style = Stroke(width))
+        is Shape.Arc -> {
+            val c = st.toScreen(s.c)
+            val r = s.r * st.scale
+            if (r < 20000f) {
+                drawArc(
+                    color, startAngle = -(s.start + s.sweep), sweepAngle = s.sweep, useCenter = false,
+                    topLeft = Offset(c.x - r, c.y - r), size = Size(2 * r, 2 * r), style = Stroke(width),
+                )
+            }
+        }
         is Shape.Poly -> {
             val path = Path()
             s.pts.forEachIndexed { i, p ->
@@ -297,6 +350,17 @@ private fun DrawScope.drawShape(st: CadState, s: Shape, color: Color, tm: TextMe
             val c = st.toScreen(s.p)
             drawCircle(color, 5f, c, style = Stroke(1.5f))
             drawCircle(color, 1.5f, c)
+            val onScreen = c.x > -50f && c.y > -50f && c.x < size.width + 50f && c.y < size.height + 50f
+            if (onScreen && width >= 2f) {
+                if (st.showPointNo && s.no.isNotEmpty()) {
+                    val l = tm.measure(s.no, TextStyle(color = color, fontSize = 11.sp), softWrap = false)
+                    drawText(l, topLeft = Offset(c.x + 7f, c.y - 16f))
+                }
+                if (st.showPointZ && s.z != null) {
+                    val l = tm.measure(num(s.z, 2), TextStyle(color = Color(0xFF9CCC65), fontSize = 10.sp), softWrap = false)
+                    drawText(l, topLeft = Offset(c.x + 7f, c.y + 1f))
+                }
+            }
         }
         is Shape.Text -> {
             val sp = st.toScreen(s.pos)
@@ -341,6 +405,48 @@ private fun DrawScope.drawCursor(st: CadState) {
     }
 }
 
+private fun DrawScope.drawBox(st: CadState) {
+    val a = st.boxStart ?: return
+    val b = st.cursor ?: return
+    if ((b - a).getDistance() < 6f) return
+    val window = b.x >= a.x
+    val col = if (window) Color(0xFF42A5F5) else Color(0xFF66BB6A)
+    val tl = Offset(min(a.x, b.x), min(a.y, b.y))
+    val sz = Size(abs(b.x - a.x), abs(b.y - a.y))
+    drawRect(col.copy(alpha = 0.12f), tl, sz)
+    drawRect(col, tl, sz, style = Stroke(1f))
+}
+
+private fun DrawScope.drawPaftaFrame(st: CadState) {
+    val ps = st.pafta
+    val tl = st.toScreen(Offset(ps.center.x - ps.worldW / 2f, ps.center.y + ps.worldH / 2f))
+    val sz = Size(ps.worldW * st.scale, ps.worldH * st.scale)
+    drawRect(
+        Color(0xFFFFB74D), tl, sz,
+        style = Stroke(1.5f, pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(10f, 6f))),
+    )
+}
+
+// ---- Komut satırı -------------------------------------------------------------
+
+@Composable
+private fun CommandBar(st: CadState) {
+    Row(
+        Modifier.fillMaxWidth().background(Hc.Panel2).padding(horizontal = 12.dp, vertical = 3.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text("Komut:", color = Hc.Muted, fontSize = 12.sp)
+        if (st.cmdText.isEmpty()) {
+            Text(
+                "${st.hLabel},${st.vLabel}   @d${st.hLabel},d${st.vLabel}   mesafe<açı   sayı  (yazmaya başlayın, Enter)",
+                color = Hc.Disabled, fontSize = 12.sp,
+            )
+        } else {
+            Text(st.cmdText + "▌", color = Hc.Title, fontSize = 13.sp)
+        }
+    }
+}
+
 // ---- Durum çubuğu -------------------------------------------------------------
 
 @Composable
@@ -350,10 +456,16 @@ private fun StatusBar(st: CadState) {
     val first = st.pending.firstOrNull()
     val last = st.pending.lastOrNull()
 
-    val coords = if (p != null) "X: ${num(p.x + st.doc.originX)}   Y: ${num(p.y + st.doc.originY)}" else "X: —   Y: —"
+    val coords = if (p != null) {
+        "${st.hLabel}: ${num(p.x + st.doc.originX)}   ${st.vLabel}: ${num(p.y + st.doc.originY)}"
+    } else "${st.hLabel}: —   ${st.vLabel}: —"
+    val geo = if (p != null && st.doc.crs.defined) {
+        val g = Geo.toGeodetic(st.doc.crs, p.x + st.doc.originX, p.y + st.doc.originY)
+        "   |   φ ${num(g.first, 6)}  λ ${num(g.second, 6)}"
+    } else ""
     val measure = if (p != null && first != null) when (st.tool) {
-        Tool.Line, Tool.Poly, Tool.Area, Tool.Ruler, Tool.Move -> {
-            val from = if (st.tool == Tool.Move) first else (last ?: first)
+        Tool.Line, Tool.Poly, Tool.Area, Tool.Ruler, Tool.Move, Tool.Copy -> {
+            val from = if (st.tool == Tool.Move || st.tool == Tool.Copy) first else (last ?: first)
             val d = p - from
             val ang = Math.toDegrees(kotlin.math.atan2(d.y, d.x).toDouble()).toFloat()
             "   |   Uzunluk ${num(d.getDistance())}   Açı ${num(ang)}°"
@@ -377,7 +489,7 @@ private fun StatusBar(st: CadState) {
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Text(
-            "Katman: ${st.doc.layer(st.currentLayer).name}   |   $coords$measure",
+            "Katman: ${st.doc.layer(st.currentLayer).name}   |   ${st.doc.crs.label}   |   $coords$measure$geo",
             color = Hc.Ink,
             fontSize = 12.sp,
         )

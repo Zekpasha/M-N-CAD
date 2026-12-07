@@ -20,54 +20,83 @@ Sürümler (AGP 8.5.2, Kotlin 2.0.20, Compose BOM 2024.09.00) Android Studio'nun
 
 ## Arayüz
 
-Netcad tarzı koyu tema: üstte sekmeli ribbon (Dosya, Giriş, Düzenle, Görünüm), solda Katman Yöneticisi, ortada siyah çizim alanı, altta durum çubuğu.
+Netcad tarzı koyu tema: üstte sekmeli ribbon (Dosya, Giriş, Düzenle, Harita, Çıktı, Görünüm), solda Katman Yöneticisi, ortada siyah çizim alanı, altta komut satırı ve durum çubuğu.
 
 ## Nokta yakalama çubuğu
 
-Ribbon'un altında: **Nesne (F3)** ana anahtarı ve türler: Uç, Orta, Merkez, Çeyrek, Nokta, Kesişim, Yakın; ayrıca Izgara (F9) ve Ortho (F8). Aktif olanlar mavi zeminle vurgulanır; imleçte türüne göre işaret çıkar (kare = uç, üçgen = orta, daire = merkez, eşkenar dörtgen = çeyrek, X = kesişim).
+**Nesne (F3)** ana anahtarı ve türler: Uç, Orta, Merkez, Çeyrek, Nokta, Kesişim, Yakın, Ekleme, **Dik**; ayrıca Izgara (F9) ve Ortho (F8). Aktif olanlar mavi zeminle vurgulanır. Dik yakalama, bir önceki noktadan nesneye inen dikmenin ayağını bulur (varsayılan kapalıdır, çubuktan açın).
+
+## Düzenleme araçları
+
+Kaydır (M), Kopyala (O), Döndür (D), Ölçekle (S), Paralel Al (B), Kes (E), Uzat (U), Parçala, Yay (Y, 3 nokta).
+
+- **Seçim:** tıkla; **pencere**: soldan sağa sürükle = tamamen içindekiler, sağdan sola = dokunanlar; Shift ile ekle/çıkar; Ctrl+A hepsi.
+- Kaydır/Kopyala/Döndür/Ölçekle: nesneleri seç → Enter ya da sağ tık ile onayla (önceden seçiliyse doğrudan başlar) → taban noktası → hedef.
+- Döndür: merkez → başlangıç yönü → yeni yön (ya da açıyı yazıp Enter). Ölçekle: merkez → referans → yeni uzaklık (ya da çarpanı yazıp Enter).
+- Paralel Al: nesneyi tıkla → tarafı tıkla (mesafe = tıklanan noktaya uzaklık) ya da mesafeyi yazıp Enter (taraf: fare konumu). Çizgi, daire, yay, dörtgen, çoklu doğru desteklenir.
+- Kes / Uzat: yalnız çizgilerde; diğer nesneleri kesen çizgiler, daire ve yaylar sınır olur. Dörtgen ve çoklu doğruyu önce **Parçala** ile çizgilere ayırın.
+
+## Komut satırı
+
+Sayı ya da koordinat yazmaya başlayın, Enter ile uygulanır. Yatay eksen **Y**, düşey eksen **X** (Harita → Sistem'den X,Y düzenine çevrilebilir). Ondalık için nokta kullanın.
+
+| Yazı | Anlamı |
+| --- | --- |
+| `y,x` | Mutlak koordinat (gerçek koordinat; boş çizimde büyük değerler yerel orijini kurar) |
+| `@dy,dx` | Son noktaya göre |
+| `mesafe<açı` | Son noktaya göre kutupsal (açı derece, doğudan saat yönünün tersi) |
+| `sayı` | Daire yarıçapı, paralel mesafe, döndürme açısı, ölçek çarpanı; çizgi/kaydır gibi araçlarda fare yönünde mesafe |
+
+## Nokta dosyası ve kot
+
+**Dosya / Harita → Nokta Dosyası Aç**: TXT, CSV, NCN. Ayraç boşluk, sekme, virgül ya da noktalı virgül. Sütun düzeni seçilir (No Y X Z, No X Y Z, Y X Z, ...) ve ilk noktalar önizlenir. Noktalar "NOKTA" katmanına, numara ve kotuyla eklenir; Harita sekmesinden **Nokta No** ve **Kot** yazıları açılıp kapanır. DXF'te POINT'in Z değeri okunur/yazılır. **Nokta Listesi Kaydet** "No Y X Z" metni üretir.
+
+## Koordinat sistemleri
+
+**Harita → Sistem**: ITRF96 ya da ED50, TM 3° (DOM 27–45) ya da UTM 6° (DOM 27, 33, 39, 45). Tanımlıysa durum çubuğunda enlem/boylam görünür, XYZ Sor enlem/boylam da verir. **Dönüştür**: tek nokta hesaplayıcı ve tüm çizimi hedef sisteme dönüştürme (geri alınamaz). ED50 ↔ ITRF96 için Türkiye'ye ait tek bir 7 parametreli dönüşüm (EPSG:1784) kullanılır; doğruluk yaklaşık 2 m'dir. Tapu/kadastro işleri için resmi dönüşüm yazılımı kullanın.
+
+## Pafta çıktısı
+
+**Çıktı** sekmesi: Pafta Ayarları (A4–A0, yatay/dikey, ölçek 1/250 … 1/10000, proje/pafta adı, çizen), Pafta Yerleştir (merkezi tıkla), Otomatik Sığdır, Çerçeve. **Pafta PDF**: ölçekli çizim, çerçeve, koordinat ağı ve değerleri, köşe koordinatları, kuzey oku ve antet. Çizim biriminin metre olduğu varsayılır. **Alan Listesi PDF**: kapalı alanların alan/çevre tablosu ve köşe koordinatları.
 
 ## Dosya açma
 
-**Dosya → Aç (DXF)** ya da Ctrl+O. ASCII DXF okunur: LINE, CIRCLE, POINT, ARC, LWPOLYLINE, POLYLINE, TEXT, MTEXT. Katman adları ve renkleri korunur. Desteklenmeyenler (INSERT, HATCH, SPLINE, ölçüler vb.) atlanır ve açılışta listelenir. Yaylı polyline kenarları düz çizgi olur. İkili (binary) DXF desteklenmez. Büyük (UTM gibi) koordinatlarda hassasiyet için yerel orijin kullanılır; durum çubuğu ve DXF kaydı gerçek koordinatları verir.
+**Dosya → Aç (DXF)** ya da Ctrl+O. ASCII DXF okunur: LINE, CIRCLE, POINT, ARC, LWPOLYLINE, POLYLINE, TEXT, MTEXT. Katman adları ve renkleri korunur. Desteklenmeyenler (INSERT, HATCH, SPLINE, ölçüler vb.) atlanır. Yaylı polyline kenarları düz çizgi olur. İkili (binary) DXF desteklenmez. Büyük (UTM gibi) koordinatlarda hassasiyet için yerel orijin kullanılır; durum çubuğu ve DXF kaydı gerçek koordinatları verir.
 
 ## Kısayollar
 
 | Tuş | İşlev |
 | --- | --- |
-| V / L / P / A / N / R / C / T | Seç / Çizgi / Çoklu doğru / Alan / Nokta / Dörtgen / Daire / Yazı |
-| M / I / X / K / W | Kaydır / Obje özellikleri / XYZ sor / Cetvel / Pencere büyüt |
-| Sol tık | Nokta koy / seç |
-| Sağ tık, Enter | Çoklu doğru ve alanı bitir |
+| V / L / P / A / N / R / C / Y / T | Seç / Çizgi / Çoklu doğru / Alan / Nokta / Dörtgen / Daire / Yay / Yazı |
+| M / O / D / S / B / E / U | Kaydır / Kopyala / Döndür / Ölçekle / Paralel / Kes / Uzat |
+| I / X / K / W | Obje özellikleri / XYZ sor / Cetvel / Pencere büyüt |
+| Sol tık / sürükle | Nokta koy, seç / pencere seçimi |
+| Sağ tık, Enter | Seçimi onayla, çoklu doğru ve alanı bitir |
 | Esc | İptal, ikinci basışta Seç aracına dön |
-| Delete | Seçili nesneyi sil |
-| Tekerlek | Fare konumuna zoom |
-| Orta tuş + sürükle | Kaydır (pan) |
-| Home | Limit bul (hepsini sığdır) |
+| Delete | Seçili nesneleri sil |
+| Tekerlek / orta tuş + sürükle | Zoom / kaydır |
+| Home | Limit bul |
 | F3 / F8 / F9 | Nesne yakalama / Ortho / Izgara |
-| Ctrl+Z, Ctrl+Y | Geri al / Yinele |
+| Ctrl+Z, Ctrl+Y, Ctrl+A | Geri al / Yinele / Hepsini seç |
 | Ctrl+O / Ctrl+S | DXF aç / DXF kaydet |
 
-## Yazı
+## Yazı ve katmanlar
 
-**Giriş → Yazı** (T): yerini tıkla, metni, yüksekliği (çizim birimi) ve açıyı gir. Yazılar katman rengiyle çizilir, seçilir, taşınır, silinir, Obje Özellikleri'nde görünür ve "Ekleme" yakalamasıyla yerleştirme noktasına yakalanır. DXF'te TEXT ve MTEXT (çok satırlı, hizalama ve açı dahil) okunur; MTEXT biçim kodları (yazı tipi, renk, \\P satır sonu, \\U+XXXX Unicode) ve %%c %%d %%p sembolleri düz metne çevrilir. DXF'e TEXT/MTEXT olarak yazılır, Türkçe karakterler \\U+XXXX ile korunur. Yazı tipi tek (sistem) fonttur.
-
-## Katmanlar
-
-Sol panelde: satıra tıkla = geçerli katman, renk noktası = sıradaki renk, göz = göster/gizle, kilit = seçilemez. + ile yeni katman, − ile geçerli katmanı sil (0 ve dolu katmanlar silinmez). DXF'e katman adlarıyla kaydedilir.
+Yazı (T): yerini tıkla, metni, yüksekliği ve açıyı gir; TEXT/MTEXT okunur ve yazılır. Katman Yöneticisi: satıra tıkla = geçerli katman, renk noktası = sıradaki renk, göz = göster/gizle, kilit = seçilemez.
 
 ## Dosya yapısı
 
-- `Model.kt`: şekiller, katmanlar, hit-test, geri al/yinele
-- `CadState.kt`: zoom/pan, snap, araç mantığı
-- `CadScreen.kt`: Canvas çizimi, fare/klavye girişi, durum çubuğu
-- `Ribbon.kt`: ribbon sekmeleri, ikonlar, hızlı erişim çubuğu
-- `LayerPanel.kt`: Katman Yöneticisi
-- `SnapBar.kt`: nokta yakalama çubuğu ve imleç işaretleri
-- `Theme.kt`: koyu tema renkleri
-- `Dxf.kt`: DXF dışa aktarma
-- `DxfImport.kt`: DXF içe aktarma
-- `MainActivity.kt`: dosyaya kaydetme
+- `Model.kt`: şekiller, dönüşümler, hit-test, belge ve geri al/yinele
+- `Edit.kt`: paralel, kes, uzat, dik ayak, kesişim yardımcıları
+- `CadState.kt`: zoom/pan, snap, araçlar, komut satırı, seçim
+- `CadScreen.kt`: Canvas, fare/klavye, komut satırı, durum çubuğu
+- `Ribbon.kt`, `SnapBar.kt`, `LayerPanel.kt`, `Dialogs.kt`, `Theme.kt`: arayüz
+- `Geo.kt`: TM projeksiyonu, ED50 ↔ ITRF96
+- `PointFile.kt`: nokta dosyası okuma/yazma
+- `Pafta.kt`: pafta PDF ve alan listesi
+- `Dxf.kt`, `DxfImport.kt`: DXF yazma/okuma
+- `FileIo.kt`, `MainActivity.kt`: dosya açma/kaydetme
 
-## Sıradaki adımlar (öneri)
+## Henüz yok
 
-Koordinat girişi (komut satırı: `100,50`), katmanlar ve renkler, yay/elips, ölçü (dimension), taşıma/kopyalama/döndürme/ayna, proje dosyası (JSON) kaydet/aç, DXF içe aktarma.
+DWG, NCZ, DGN, LAS/LAZ, WMS/WFS altlıkları, parsel/imar sorguları, kes/uzat için çoklu doğru desteği.

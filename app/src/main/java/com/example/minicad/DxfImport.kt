@@ -7,9 +7,6 @@ import java.nio.charset.Charset
 import java.nio.charset.CodingErrorAction
 import kotlin.math.abs
 import kotlin.math.atan2
-import kotlin.math.ceil
-import kotlin.math.cos
-import kotlin.math.sin
 
 /** AutoCAD renk indeksi (ACI) 1-7. */
 val AciColors: Map<Int, Color> = mapOf(
@@ -142,7 +139,7 @@ fun parseDxf(bytes: ByteArray): DxfImportResult {
                 }
                 "POINT" -> {
                     val x = r.d(10); val y = r.d(20)
-                    if (x != null && y != null) shapes.add(Shape.Point(pt(x, y), layer))
+                    if (x != null && y != null) shapes.add(Shape.Point(pt(x, y), layer, "", r.d(30)?.takeIf { it != 0.0 }))
                 }
                 "ARC" -> {
                     val x = r.d(10); val y = r.d(20); val rad = r.d(40)
@@ -151,12 +148,9 @@ fun parseDxf(bytes: ByteArray): DxfImportResult {
                         val a1 = r.d(51) ?: 360.0
                         var sweep = a1 - a0
                         if (sweep <= 0.0) sweep += 360.0
-                        val n = ceil(sweep / 5.0).toInt().coerceAtLeast(2)
-                        val pts = (0..n).map { k ->
-                            val a = Math.toRadians(a0 + sweep * k / n)
-                            pt(x + rad * cos(a), y + rad * sin(a))
-                        }
-                        shapes.add(Shape.Poly(pts, false, layer))
+                        shapes.add(
+                            Shape.Arc(pt(x, y), rad.toFloat(), norm360(a0.toFloat()), sweep.toFloat(), layer),
+                        )
                     }
                 }
                 "LWPOLYLINE" -> {

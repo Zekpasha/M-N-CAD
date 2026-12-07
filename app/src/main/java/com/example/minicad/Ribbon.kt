@@ -54,6 +54,7 @@ private val Slate = Hc.IconDark
 enum class Ico {
     Line, Poly, Area, Point, Circle, Arc, Text, Rect, Info, Xyz, Ruler, Delete, Move, Select,
     Fit, Redraw, Prev, ZoomWin, New, Save, Undo, Redo, Grid, Snap, Ortho, Open,
+    Copy, Rotate, Scale, Offset, Trim, Extend, Explode, PtFile, Globe, Convert, Pafta, Pdf, List, Labels,
 }
 
 @Composable
@@ -213,6 +214,83 @@ private fun DrawScope.drawIco(ico: Ico, alpha: Float) {
             poly(d, false, 6f, 5f, 6f, 26f, 27f, 26f)
             poly(c, false, 6f, 19f, 13f, 19f, 13f, 26f)
         }
+        Ico.Copy -> {
+            drawRect(d, topLeft = p(5f, 5f), size = Size(14f * s, 14f * s), style = stroke)
+            drawRect(c, topLeft = p(13f, 13f), size = Size(14f * s, 14f * s), style = stroke)
+        }
+        Ico.Rotate -> {
+            drawArc(
+                color = c, startAngle = -60f, sweepAngle = 270f, useCenter = false,
+                topLeft = p(6f, 6f), size = Size(20f * s, 20f * s), style = stroke,
+            )
+            poly(d, false, 18f, 3f, 23f, 7f, 17f, 10f)
+            drawCircle(d, 2f * s, p(16f, 16f))
+        }
+        Ico.Scale -> {
+            drawRect(d, topLeft = p(5f, 17f), size = Size(9f * s, 9f * s), style = stroke)
+            drawRect(c, topLeft = p(5f, 5f), size = Size(22f * s, 22f * s), style = dash)
+            poly(c, false, 12f, 20f, 26f, 6f)
+            poly(c, false, 19f, 6f, 26f, 6f, 26f, 13f)
+        }
+        Ico.Offset -> {
+            poly(d, false, 5f, 20f, 27f, 8f)
+            poly(c, false, 5f, 28f, 27f, 16f)
+        }
+        Ico.Trim -> {
+            poly(d, false, 4f, 24f, 28f, 24f)
+            poly(c, false, 16f, 5f, 16f, 27f)
+            poly(Color(0xFFE53935).copy(alpha = alpha), false, 19f, 20f, 27f, 28f)
+        }
+        Ico.Extend -> {
+            poly(d, false, 4f, 16f, 17f, 16f)
+            drawLine(c, p(17f, 16f), p(26f, 16f), strokeWidth = 1.8f * s, pathEffect = PathEffect.dashPathEffect(floatArrayOf(3f * s, 3f * s)))
+            poly(d, false, 28f, 5f, 28f, 27f)
+        }
+        Ico.Explode -> {
+            poly(c, false, 5f, 8f, 13f, 6f)
+            poly(c, false, 18f, 9f, 27f, 7f)
+            poly(c, false, 6f, 22f, 14f, 26f)
+            poly(c, false, 19f, 24f, 27f, 20f)
+        }
+        Ico.PtFile -> {
+            poly(d, true, 8f, 4f, 19f, 4f, 25f, 10f, 25f, 28f, 8f, 28f)
+            drawCircle(c, 2.4f * s, p(13f, 15f))
+            drawCircle(c, 2.4f * s, p(19f, 20f))
+            drawCircle(c, 2.4f * s, p(13f, 23f))
+        }
+        Ico.Globe -> {
+            drawCircle(d, 11f * s, p(16f, 16f), style = stroke)
+            drawOval(c, topLeft = p(10f, 5f), size = Size(12f * s, 22f * s), style = stroke)
+            poly(c, false, 5f, 16f, 27f, 16f)
+        }
+        Ico.Convert -> {
+            poly(c, false, 5f, 12f, 27f, 12f)
+            poly(c, false, 21f, 7f, 27f, 12f, 21f, 17f)
+            poly(d, false, 27f, 21f, 5f, 21f)
+            poly(d, false, 11f, 16f, 5f, 21f, 11f, 26f)
+        }
+        Ico.Pafta -> {
+            drawRect(d, topLeft = p(4f, 5f), size = Size(24f * s, 22f * s), style = stroke)
+            drawRect(c, topLeft = p(8f, 9f), size = Size(16f * s, 9f * s), style = stroke)
+            poly(d, false, 4f, 21f, 28f, 21f)
+        }
+        Ico.Pdf -> {
+            poly(d, true, 8f, 4f, 19f, 4f, 25f, 10f, 25f, 28f, 8f, 28f)
+            poly(c, false, 12f, 15f, 21f, 15f)
+            poly(c, false, 12f, 19f, 21f, 19f)
+            poly(c, false, 12f, 23f, 18f, 23f)
+        }
+        Ico.List -> {
+            for (y in listOf(9f, 16f, 23f)) {
+                poly(c, false, 11f, y, 27f, y)
+                drawCircle(d, 1.8f * s, p(6f, y))
+            }
+        }
+        Ico.Labels -> {
+            drawCircle(d, 3f * s, p(8f, 22f))
+            poly(c, false, 14f, 12f, 27f, 12f)
+            poly(c, false, 14f, 22f, 22f, 22f)
+        }
     }
 }
 
@@ -271,11 +349,42 @@ private fun ToolBtn(st: CadState, tool: Tool, label: String, ico: Ico) {
 }
 
 private enum class RibbonTab(val label: String) {
-    Dosya("Dosya"), Giris("Giriş"), Duzenle("Düzenle"), Goruntu("Görünüm"),
+    Dosya("Dosya"), Giris("Giriş"), Duzenle("Düzenle"), Harita("Harita"), Cikti("Çıktı"), Goruntu("Görünüm"),
+}
+
+private fun savePaftaPdf(st: CadState, io: FileIo) {
+    if (st.doc.shapes.isEmpty()) { st.infoText = "Çizim boş."; return }
+    st.paftaShow = true
+    runCatching {
+        buildPaftaPdf(st.doc, st.pafta, st.showPointNo, st.showPointZ, st.hLabel, st.vLabel)
+    }.onSuccess { io.save("pafta.pdf", it) }
+        .onFailure { st.infoText = "PDF oluşturulamadı: ${it.message}" }
+}
+
+private fun saveAreaReport(st: CadState, io: FileIo) {
+    runCatching { buildAreaReportPdf(st.doc, st.hLabel, st.vLabel) }
+        .onSuccess { io.save("alan_listesi.pdf", it) }
+        .onFailure { st.infoText = "Rapor oluşturulamadı: ${it.message}" }
 }
 
 @Composable
-fun Ribbon(st: CadState, onExport: (String) -> Unit, onOpen: () -> Unit) {
+private fun EditGroup(st: CadState) {
+    RibbonGroup("Düzenleme Araçları") {
+        ToolBtn(st, Tool.Select, "Seç", Ico.Select)
+        ToolBtn(st, Tool.Delete, "Sil", Ico.Delete)
+        ToolBtn(st, Tool.Move, "Kaydır", Ico.Move)
+        ToolBtn(st, Tool.Copy, "Kopyala", Ico.Copy)
+        ToolBtn(st, Tool.Rotate, "Döndür", Ico.Rotate)
+        ToolBtn(st, Tool.Scale, "Ölçekle", Ico.Scale)
+        ToolBtn(st, Tool.Parallel, "Paralel Al", Ico.Offset)
+        ToolBtn(st, Tool.Trim, "Kes", Ico.Trim)
+        ToolBtn(st, Tool.Extend, "Uzat", Ico.Extend)
+        RibbonButton("Parçala", Ico.Explode) { st.explodeSelection() }
+    }
+}
+
+@Composable
+fun Ribbon(st: CadState, io: FileIo) {
     var tab by remember { mutableStateOf(RibbonTab.Giris) }
 
     Column(Modifier.fillMaxWidth().background(Hc.TabStrip)) {
@@ -316,8 +425,14 @@ fun Ribbon(st: CadState, onExport: (String) -> Unit, onOpen: () -> Unit) {
                             st.selectTool(Tool.Select)
                             st.doc.clear()
                         }
-                        RibbonButton("Aç (DXF)", Ico.Open) { onOpen() }
-                        RibbonButton("DXF Kaydet", Ico.Save) { onExport(st.doc.toDxf()) }
+                        RibbonButton("Aç (DXF)", Ico.Open) { io.openDrawing() }
+                        RibbonButton("DXF Kaydet", Ico.Save) { io.saveDxf(st.doc) }
+                    }
+                    RibbonGroup("Nokta Dosyası") {
+                        RibbonButton("Nokta Dosyası Aç", Ico.PtFile) { io.openPoints() }
+                        RibbonButton("Nokta Listesi Kaydet", Ico.List) {
+                            io.save("noktalar.txt", pointListText(st.doc).toByteArray(Charsets.UTF_8))
+                        }
                     }
                     RibbonGroup("Geçmiş") {
                         RibbonButton("Geri Al", Ico.Undo, enabled = st.doc.canUndo) { st.undo() }
@@ -332,7 +447,7 @@ fun Ribbon(st: CadState, onExport: (String) -> Unit, onOpen: () -> Unit) {
                         ToolBtn(st, Tool.Point, "Nokta", Ico.Point)
                         ToolBtn(st, Tool.Circle, "Daire", Ico.Circle)
                         ToolBtn(st, Tool.Rect, "Dörtgen", Ico.Rect)
-                        RibbonButton("Yay", Ico.Arc, enabled = false) {}
+                        ToolBtn(st, Tool.Arc, "Yay", Ico.Arc)
                         ToolBtn(st, Tool.Text, "Yazı", Ico.Text)
                     }
                     RibbonGroup("Sorgu Araçları") {
@@ -340,11 +455,7 @@ fun Ribbon(st: CadState, onExport: (String) -> Unit, onOpen: () -> Unit) {
                         ToolBtn(st, Tool.Xyz, "XYZ Sor", Ico.Xyz)
                         ToolBtn(st, Tool.Ruler, "Cetvel", Ico.Ruler)
                     }
-                    RibbonGroup("Düzenleme Araçları") {
-                        ToolBtn(st, Tool.Select, "Seç", Ico.Select)
-                        ToolBtn(st, Tool.Delete, "Sil", Ico.Delete)
-                        ToolBtn(st, Tool.Move, "Kaydır", Ico.Move)
-                    }
+                    EditGroup(st)
                     RibbonGroup("Görüntü Araçları") {
                         RibbonButton("Limit Bul", Ico.Fit) { st.zoomExtents() }
                         RibbonButton("Yeniden Çiz", Ico.Redraw) { st.pending = emptyList() }
@@ -357,10 +468,36 @@ fun Ribbon(st: CadState, onExport: (String) -> Unit, onOpen: () -> Unit) {
                         RibbonButton("Geri Al", Ico.Undo, enabled = st.doc.canUndo) { st.undo() }
                         RibbonButton("Yinele", Ico.Redo, enabled = st.doc.canRedo) { st.redo() }
                     }
-                    RibbonGroup("Düzenleme Araçları") {
-                        ToolBtn(st, Tool.Select, "Seç", Ico.Select)
-                        ToolBtn(st, Tool.Delete, "Sil", Ico.Delete)
-                        ToolBtn(st, Tool.Move, "Kaydır", Ico.Move)
+                    EditGroup(st)
+                }
+                RibbonTab.Harita -> {
+                    RibbonGroup("Nokta Dosyası") {
+                        RibbonButton("Nokta Dosyası Aç", Ico.PtFile) { io.openPoints() }
+                        RibbonButton("Nokta No", Ico.Labels, active = st.showPointNo) { st.showPointNo = !st.showPointNo }
+                        RibbonButton("Kot", Ico.Labels, active = st.showPointZ) { st.showPointZ = !st.showPointZ }
+                        RibbonButton("Nokta Listesi Kaydet", Ico.List) {
+                            io.save("noktalar.txt", pointListText(st.doc).toByteArray(Charsets.UTF_8))
+                        }
+                    }
+                    RibbonGroup("Koordinat Sistemi") {
+                        RibbonButton("Sistem", Ico.Globe) { st.dialog = Dlg.Crs }
+                        RibbonButton("Dönüştür", Ico.Convert) { st.dialog = Dlg.Convert }
+                        ToolBtn(st, Tool.Xyz, "XYZ Sor", Ico.Xyz)
+                    }
+                }
+                RibbonTab.Cikti -> {
+                    RibbonGroup("Pafta") {
+                        RibbonButton("Pafta Ayarları", Ico.Pafta) { st.dialog = Dlg.Pafta }
+                        ToolBtn(st, Tool.PaftaPlace, "Pafta Yerleştir", Ico.Select)
+                        RibbonButton("Otomatik Sığdır", Ico.Fit) {
+                            val a = autoPafta(st.doc, st.pafta)
+                            if (a == null) st.infoText = "Çizim boş." else { st.pafta = a; st.paftaShow = true }
+                        }
+                        RibbonButton("Çerçeve", Ico.Rect, active = st.paftaShow) { st.paftaShow = !st.paftaShow }
+                    }
+                    RibbonGroup("Çıktı") {
+                        RibbonButton("Pafta PDF", Ico.Pdf) { savePaftaPdf(st, io) }
+                        RibbonButton("Alan Listesi PDF", Ico.List) { saveAreaReport(st, io) }
                     }
                 }
                 RibbonTab.Goruntu -> {
@@ -383,15 +520,15 @@ fun Ribbon(st: CadState, onExport: (String) -> Unit, onOpen: () -> Unit) {
 
 /** Ribbon'un altındaki küçük hızlı erişim çubuğu. */
 @Composable
-fun QuickBar(st: CadState, onExport: (String) -> Unit, onOpen: () -> Unit) {
+fun QuickBar(st: CadState, io: FileIo) {
     Row(
         Modifier.fillMaxWidth().background(Hc.Panel2).padding(horizontal = 8.dp, vertical = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         QuickIcon(Ico.New, true) { st.selectTool(Tool.Select); st.doc.clear() }
-        QuickIcon(Ico.Open, true) { onOpen() }
-        QuickIcon(Ico.Save, true) { onExport(st.doc.toDxf()) }
+        QuickIcon(Ico.Open, true) { io.openDrawing() }
+        QuickIcon(Ico.Save, true) { io.saveDxf(st.doc) }
         QuickIcon(Ico.Undo, st.doc.canUndo) { st.undo() }
         QuickIcon(Ico.Redo, st.doc.canRedo) { st.redo() }
         QuickIcon(Ico.Select, true) { st.selectTool(Tool.Select) }

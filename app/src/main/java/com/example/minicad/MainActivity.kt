@@ -13,18 +13,19 @@ import androidx.compose.runtime.mutableStateOf
 
 class MainActivity : ComponentActivity() {
 
-    private var pendingDxf: String? = null
+    private var pendingBytes: ByteArray? = null
+    private var openKind = "dxf"
 
-    /** Açılmak üzere seçilen dosya (ad, içerik). CadScreen işleyince null yapılır. */
-    private val openedFile = mutableStateOf<Pair<String, ByteArray>?>(null)
+    /** Açılmak üzere seçilen dosya. CadScreen işleyince null yapılır. */
+    private val openedFile = mutableStateOf<OpenedFile?>(null)
 
     private val saveLauncher =
         registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
-            val text = pendingDxf
-            pendingDxf = null
-            if (uri != null && text != null) {
+            val data = pendingBytes
+            pendingBytes = null
+            if (uri != null && data != null) {
                 try {
-                    contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray(Charsets.US_ASCII)) }
+                    contentResolver.openOutputStream(uri)?.use { it.write(data) }
                     Toast.makeText(this, "Kaydedildi", Toast.LENGTH_SHORT).show()
                 } catch (e: Exception) {
                     Toast.makeText(this, "Kaydedilemedi: ${e.message}", Toast.LENGTH_LONG).show()
@@ -37,7 +38,7 @@ class MainActivity : ComponentActivity() {
             if (uri != null) {
                 try {
                     val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                    if (bytes != null) openedFile.value = displayName(uri) to bytes
+                    if (bytes != null) openedFile.value = OpenedFile(openKind, displayName(uri), bytes)
                 } catch (e: Exception) {
                     Toast.makeText(this, "Dosya okunamadı: ${e.message}", Toast.LENGTH_LONG).show()
                 }
@@ -53,14 +54,18 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val io = FileIo(
+            openDrawing = { openKind = "dxf"; openLauncher.launch(arrayOf("*/*")) },
+            openPoints = { openKind = "points"; openLauncher.launch(arrayOf("*/*")) },
+            save = { name, bytes ->
+                pendingBytes = bytes
+                saveLauncher.launch(name)
+            },
+        )
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
                 CadScreen(
-                    onExport = { dxf ->
-                        pendingDxf = dxf
-                        saveLauncher.launch("cizim.dxf")
-                    },
-                    onOpen = { openLauncher.launch(arrayOf("*/*")) },
+                    io = io,
                     openedFile = openedFile.value,
                     onOpenHandled = { openedFile.value = null },
                 )
