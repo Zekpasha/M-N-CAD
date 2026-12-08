@@ -78,8 +78,8 @@ fun CadScreen(
     openedFile: OpenedFile?,
     onOpenHandled: () -> Unit,
 ) {
-    val doc = remember { CadDocument() }
-    val st = remember { CadState(doc) }
+    val ws = remember { Workspace() }
+    val st = ws.active.st
     val focus = remember { FocusRequester() }
     val tm = rememberTextMeasurer(cacheSize = 1024)
 
@@ -88,20 +88,24 @@ fun CadScreen(
     LaunchedEffect(openedFile) {
         val f = openedFile ?: return@LaunchedEffect
         if (f.kind == "points") {
-            st.pendingPoints = f.name to f.bytes
-            st.dialog = Dlg.PointImport
+            ws.active.st.pendingPoints = f.name to f.bytes
+            ws.active.st.dialog = Dlg.PointImport
         } else {
-            val res = withContext(Dispatchers.Default) { runCatching { parseDxf(f.bytes) } }
-            res.onSuccess { st.applyImport(f.name, it) }
-                .onFailure { st.infoText = "Dosya açılamadı: ${it.message}" }
+            val isNcz = f.name.endsWith(".ncz", ignoreCase = true)
+            val res = withContext(Dispatchers.Default) {
+                runCatching { if (isNcz) parseNcz(f.bytes) else parseDxf(f.bytes) }
+            }
+            res.onSuccess { ws.openAsProject(f.name, it) }
+                .onFailure { ws.active.st.infoText = "Dosya açılamadı: ${it.message}" }
         }
         onOpenHandled()
     }
 
     Column(Modifier.fillMaxSize().background(Hc.Bg)) {
-        Ribbon(st, io)
-        QuickBar(st, io)
+        Ribbon(ws, io)
+        QuickBar(ws, io)
         SnapBar(st)
+        ProjectBar(ws)
         Row(Modifier.weight(1f).fillMaxWidth()) {
             LayerPanel(st, Modifier.width(230.dp).fillMaxHeight())
             Box(Modifier.width(1.dp).fillMaxHeight().background(Hc.Line))
@@ -111,11 +115,11 @@ fun CadScreen(
                         .fillMaxSize()
                         .clipToBounds()
                         .background(CanvasBg)
-                        .onSizeChanged { st.onCanvasSize(it) }
-                        .onKeyEvent { handleKey(st, it, io) }
+                        .onSizeChanged { ws.onCanvasSize(it) }
+                        .onKeyEvent { handleKey(ws, it, io) }
                         .focusRequester(focus)
                         .focusable()
-                        .pointerInput(Unit) {
+                        .pointerInput(st) {
                             awaitPointerEventScope {
                                 while (true) {
                                     val ev = awaitPointerEvent()
@@ -171,6 +175,7 @@ fun CadScreen(
     }
 
     Dialogs(st)
+    ProjectDialogs(ws, io)
 
     st.infoText?.let { text ->
         AlertDialog(
@@ -230,7 +235,8 @@ fun CadScreen(
 
 // ---- Klavye -----------------------------------------------------------------
 
-private fun handleKey(st: CadState, e: KeyEvent, io: FileIo): Boolean {
+private fun handleKey(ws: Workspace, e: KeyEvent, io: FileIo): Boolean {
+    val st = ws.active.st
     if (e.key == Key.ShiftLeft || e.key == Key.ShiftRight) {
         st.shiftDown = e.type == KeyEventType.KeyDown
         return false
@@ -242,7 +248,10 @@ private fun handleKey(st: CadState, e: KeyEvent, io: FileIo): Boolean {
             Key.Y -> { st.redo(); true }
             Key.A -> { st.selectAll(); true }
             Key.O -> { io.openDrawing(); true }
-            Key.S -> { io.saveDxf(st.doc); true }
+            Key.S -> { ws.save(ws.active, io); true }
+            Key.N -> { ws.newProject(); true }
+            Key.W -> { ws.requestClose(ws.active); true }
+            Key.Tab -> { ws.next(); true }
             else -> false
         }
     }

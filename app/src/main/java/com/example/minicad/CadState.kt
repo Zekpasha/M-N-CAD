@@ -73,6 +73,17 @@ class CadState(val doc: CadDocument) {
 
     val selected: Int? get() = selection.singleOrNull()
 
+    /** Yeni proje, açık projenin yakalama ve gösterim ayarlarını devralır. */
+    fun inheritSettings(o: CadState) {
+        snapTypes = o.snapTypes
+        objectSnap = o.objectSnap
+        gridOn = o.gridOn
+        ortho = o.ortho
+        trAxes = o.trAxes
+        showPointNo = o.showPointNo
+        showPointZ = o.showPointZ
+    }
+
     // ---- Dönüşümler ---------------------------------------------------------
 
     fun toScreen(w: Offset) = Offset(w.x * scale + origin.x, origin.y - w.y * scale)
@@ -778,6 +789,9 @@ class CadState(val doc: CadDocument) {
         if (r.skipped.isNotEmpty()) {
             sb.append("\n\nDesteklenmediği için atlanan: ")
             sb.append(r.skipped.entries.joinToString(", ") { "${it.key} ×${it.value}" })
+        }
+        if (name.endsWith(".ncz", ignoreCase = true)) {
+            sb.append("\n\nNCZ salt okunur içe aktarıldı (kaydederken DXF üretilir). Doğru, çoklu doğru, yazı, nokta ve katmanlar okunur; katman renkleri tahminidir.")
         }
         if (r.bulgeCount > 0) sb.append("\n\n${r.bulgeCount} yaylı polyline kenarı düz çizgi olarak alındı.")
         if (r.originX != 0.0 || r.originY != 0.0) {

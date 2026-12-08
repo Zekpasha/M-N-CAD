@@ -14,6 +14,7 @@ import androidx.compose.runtime.mutableStateOf
 class MainActivity : ComponentActivity() {
 
     private var pendingBytes: ByteArray? = null
+    private var pendingDone: ((Boolean) -> Unit)? = null
     private var openKind = "dxf"
 
     /** Açılmak üzere seçilen dosya. CadScreen işleyince null yapılır. */
@@ -22,15 +23,20 @@ class MainActivity : ComponentActivity() {
     private val saveLauncher =
         registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
             val data = pendingBytes
+            val done = pendingDone
             pendingBytes = null
+            pendingDone = null
+            var ok = false
             if (uri != null && data != null) {
                 try {
                     contentResolver.openOutputStream(uri)?.use { it.write(data) }
+                    ok = true
                     Toast.makeText(this, "Kaydedildi", Toast.LENGTH_SHORT).show()
                 } catch (e: Exception) {
                     Toast.makeText(this, "Kaydedilemedi: ${e.message}", Toast.LENGTH_LONG).show()
                 }
             }
+            done?.invoke(ok)
         }
 
     private val openLauncher =
@@ -57,8 +63,9 @@ class MainActivity : ComponentActivity() {
         val io = FileIo(
             openDrawing = { openKind = "dxf"; openLauncher.launch(arrayOf("*/*")) },
             openPoints = { openKind = "points"; openLauncher.launch(arrayOf("*/*")) },
-            save = { name, bytes ->
+            saveImpl = { name, bytes, done ->
                 pendingBytes = bytes
+                pendingDone = done
                 saveLauncher.launch(name)
             },
         )

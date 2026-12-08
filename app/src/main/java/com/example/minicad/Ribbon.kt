@@ -384,7 +384,16 @@ private fun EditGroup(st: CadState) {
 }
 
 @Composable
-fun Ribbon(st: CadState, io: FileIo) {
+private fun ProjectGroup(ws: Workspace) {
+    RibbonGroup("Projeler") {
+        RibbonButton("Projeye Taşı", Ico.Move, enabled = ws.projects.isNotEmpty()) { ws.startTransfer(true) }
+        RibbonButton("Projeye Kopyala", Ico.Copy) { ws.startTransfer(false) }
+    }
+}
+
+@Composable
+fun Ribbon(ws: Workspace, io: FileIo) {
+    val st = ws.active.st
     var tab by remember { mutableStateOf(RibbonTab.Giris) }
 
     Column(Modifier.fillMaxWidth().background(Hc.TabStrip)) {
@@ -421,13 +430,13 @@ fun Ribbon(st: CadState, io: FileIo) {
             when (tab) {
                 RibbonTab.Dosya -> {
                     RibbonGroup("Dosya") {
-                        RibbonButton("Yeni", Ico.New) {
-                            st.selectTool(Tool.Select)
-                            st.doc.clear()
-                        }
-                        RibbonButton("Aç (DXF)", Ico.Open) { io.openDrawing() }
-                        RibbonButton("DXF Kaydet", Ico.Save) { io.saveDxf(st.doc) }
+                        RibbonButton("Yeni Proje", Ico.New) { ws.newProject() }
+                        RibbonButton("Aç (DXF/NCZ)", Ico.Open) { io.openDrawing() }
+                        RibbonButton("DXF Kaydet", Ico.Save) { ws.save(ws.active, io) }
+                        RibbonButton("NCZ Kaydet (deneysel)", Ico.Save) { ws.saveNcz(ws.active, io) }
+                        RibbonButton("Projeyi Kapat", Ico.Delete) { ws.requestClose(ws.active) }
                     }
+                    ProjectGroup(ws)
                     RibbonGroup("Nokta Dosyası") {
                         RibbonButton("Nokta Dosyası Aç", Ico.PtFile) { io.openPoints() }
                         RibbonButton("Nokta Listesi Kaydet", Ico.List) {
@@ -469,6 +478,7 @@ fun Ribbon(st: CadState, io: FileIo) {
                         RibbonButton("Yinele", Ico.Redo, enabled = st.doc.canRedo) { st.redo() }
                     }
                     EditGroup(st)
+                    ProjectGroup(ws)
                 }
                 RibbonTab.Harita -> {
                     RibbonGroup("Nokta Dosyası") {
@@ -520,15 +530,16 @@ fun Ribbon(st: CadState, io: FileIo) {
 
 /** Ribbon'un altındaki küçük hızlı erişim çubuğu. */
 @Composable
-fun QuickBar(st: CadState, io: FileIo) {
+fun QuickBar(ws: Workspace, io: FileIo) {
+    val st = ws.active.st
     Row(
         Modifier.fillMaxWidth().background(Hc.Panel2).padding(horizontal = 8.dp, vertical = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        QuickIcon(Ico.New, true) { st.selectTool(Tool.Select); st.doc.clear() }
+        QuickIcon(Ico.New, true) { ws.newProject() }
         QuickIcon(Ico.Open, true) { io.openDrawing() }
-        QuickIcon(Ico.Save, true) { io.saveDxf(st.doc) }
+        QuickIcon(Ico.Save, true) { ws.save(ws.active, io) }
         QuickIcon(Ico.Undo, st.doc.canUndo) { st.undo() }
         QuickIcon(Ico.Redo, st.doc.canRedo) { st.redo() }
         QuickIcon(Ico.Select, true) { st.selectTool(Tool.Select) }

@@ -277,6 +277,16 @@ fun Shape.bounds(): FloatArray {
     }
 }
 
+fun Shape.onLayer(l: Int): Shape = when (this) {
+    is Shape.Line -> copy(layer = l)
+    is Shape.Rect -> copy(layer = l)
+    is Shape.Circle -> copy(layer = l)
+    is Shape.Arc -> copy(layer = l)
+    is Shape.Poly -> copy(layer = l)
+    is Shape.Point -> copy(layer = l)
+    is Shape.Text -> copy(layer = l)
+}
+
 /** Dörtgen ya da çoklu doğruyu çizgilere ayırır; diğer şekiller için null. */
 fun Shape.explode(): List<Shape>? = when (this) {
     is Shape.Rect, is Shape.Poly -> lineSegments().map { Shape.Line(it.first, it.second, layer) }

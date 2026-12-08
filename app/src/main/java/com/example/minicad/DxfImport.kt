@@ -21,6 +21,7 @@ data class DxfImportResult(
     val originY: Double,
     val skipped: Map<String, Int>,
     val bulgeCount: Int,
+    val ncz: NczSource? = null,
 )
 
 private class Rec(val type: String) {

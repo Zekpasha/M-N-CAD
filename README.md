@@ -59,6 +59,14 @@ Sayı ya da koordinat yazmaya başlayın, Enter ile uygulanır. Yatay eksen **Y*
 
 **Çıktı** sekmesi: Pafta Ayarları (A4–A0, yatay/dikey, ölçek 1/250 … 1/10000, proje/pafta adı, çizen), Pafta Yerleştir (merkezi tıkla), Otomatik Sığdır, Çerçeve. **Pafta PDF**: ölçekli çizim, çerçeve, koordinat ağı ve değerleri, köşe koordinatları, kuzey oku ve antet. Çizim biriminin metre olduğu varsayılır. **Alan Listesi PDF**: kapalı alanların alan/çevre tablosu ve köşe koordinatları.
 
+## Çoklu proje
+
+Aynı anda birden fazla proje açılabilir. **Dosya → Yeni Proje** (Ctrl+N) yeni proje açar; **Aç (DXF)** dosyayı yeni projede açar (aktif proje boş ve adsızsa onu kullanır). İki ya da daha fazla proje açıkken yakalama çubuğunun altında bir **Projeler** çubuğu çıkar: ada tıklayınca projeye geçilir (Ctrl+Tab sıradakine geçer), × projeyi kapatır, adın yanındaki • kaydedilmemiş değişiklik demektir. Her projenin kendi çizimi, katmanları, görünümü, seçimi ve geri al geçmişi vardır.
+
+**Dosya → Projeyi Kapat** (Ctrl+W): kaydedilmemiş değişiklik varsa "Kaydet / Kaydetme / İptal" sorulur; Kaydet'te dosya konumu seçilir, kayıt tamamlanınca proje kapanır. Son proje kapatılınca boş yeni bir proje açılır.
+
+**Projeye Taşı / Projeye Kopyala** (Dosya ve Düzenle sekmeleri): önce nesneleri seçin, sonra hedef projeyi seçin (ya da "Yeni proje"). Katmanlar adlarıyla eşlenir (hedefte yoksa oluşturulur), gerçek koordinatlar korunur; iki projenin koordinat sistemi de tanımlı ve farklıysa nesneler dönüştürülür.
+
 ## Dosya açma
 
 **Dosya → Aç (DXF)** ya da Ctrl+O. ASCII DXF okunur: LINE, CIRCLE, POINT, ARC, LWPOLYLINE, POLYLINE, TEXT, MTEXT. Katman adları ve renkleri korunur. Desteklenmeyenler (INSERT, HATCH, SPLINE, ölçüler vb.) atlanır. Yaylı polyline kenarları düz çizgi olur. İkili (binary) DXF desteklenmez. Büyük (UTM gibi) koordinatlarda hassasiyet için yerel orijin kullanılır; durum çubuğu ve DXF kaydı gerçek koordinatları verir.
@@ -79,6 +87,7 @@ Sayı ya da koordinat yazmaya başlayın, Enter ile uygulanır. Yatay eksen **Y*
 | F3 / F8 / F9 | Nesne yakalama / Ortho / Izgara |
 | Ctrl+Z, Ctrl+Y, Ctrl+A | Geri al / Yinele / Hepsini seç |
 | Ctrl+O / Ctrl+S | DXF aç / DXF kaydet |
+| Ctrl+N / Ctrl+W / Ctrl+Tab | Yeni proje / projeyi kapat / sıradaki proje |
 
 ## Yazı ve katmanlar
 
@@ -95,8 +104,17 @@ Yazı (T): yerini tıkla, metni, yüksekliği ve açıyı gir; TEXT/MTEXT okunur
 - `PointFile.kt`: nokta dosyası okuma/yazma
 - `Pafta.kt`: pafta PDF ve alan listesi
 - `Dxf.kt`, `DxfImport.kt`: DXF yazma/okuma
+- `Projects.kt`: çoklu proje, proje çubuğu, kapatma ve aktarma pencereleri
 - `FileIo.kt`, `MainActivity.kt`: dosya açma/kaydetme
 
 ## Henüz yok
 
-DWG, NCZ, DGN, LAS/LAZ, WMS/WFS altlıkları, parsel/imar sorguları, kes/uzat için çoklu doğru desteği.
+DWG, NCZ yazma, DGN, LAS/LAZ, WMS/WFS altlıkları, parsel/imar sorguları, kes/uzat için çoklu doğru desteği.
+
+
+## NCZ içe aktarma (salt okunur)
+`Dosya > Aç (DXF/NCZ)` ile Netcad `.ncz` dosyası yeni projede açılır. Biçim resmi belge olmadan, örnek NCZ ile DXF karşılığı kıyaslanarak çözüldü.
+- Okunanlar: doğru, çoklu doğru (ilk=son nokta ise kapalı), yazı (konum, yükseklik, açı), nokta (etiketiyle), katman adları.
+- Atlananlar: tanınmayan nesne türleri (ör. tür 4, 6, 13: yay/sembol benzeri) – sayıları açılışta raporlanır. Tarama (hatch) okunmaz.
+- Katman renkleri tahminidir; yazı konumu Netcad'dekiyle aynıdır.
+- NCZ'ye yazma DENEYSELDİR (`Dosya > NCZ Kaydet (deneysel)`): önce bir NCZ açılmış olmalı; onun başlığı şablon olur ve her zaman YENİ bir `*_yeni.ncz` yazılır. Netcad ile sınanmadı; uzamsal dizin düğümleri yazılmaz, Netcad dosyayı açmazsa DXF kaydını kullanın. Değişmemiş nesneler özgün baytlarıyla, yeni/değişen doğru-yazı-nokta şablondan, değişen çoklu doğru/daire/yay doğru parçaları olarak yazılır; sonradan eklenen katmanlar NC_DEFAULT'a düşer.
