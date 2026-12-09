@@ -134,13 +134,25 @@ private fun LayerRow(st: CadState, layer: Layer) {
             maxLines = 1,
             modifier = Modifier.weight(1f),
         )
-        // Renk (tıklayınca sıradaki renge geçer)
+        // Renk (tıklayınca RGB / palet penceresi açılır)
+        var colorOpen by remember { mutableStateOf(false) }
         Box(
             Modifier
                 .size(16.dp)
                 .background(layer.color, CircleShape)
-                .clickable { st.doc.updateLayer(layer.id) { it.copy(color = st.doc.nextColor(it.color)) } },
+                .clickable { colorOpen = true },
         )
+        if (colorOpen) {
+            LayerColorDialog(
+                layerName = layer.name,
+                initial = layer.color,
+                onDismiss = { colorOpen = false },
+                onPick = { c ->
+                    st.doc.updateLayer(layer.id) { it.copy(color = c) }
+                    colorOpen = false
+                },
+            )
+        }
         Spacer(Modifier.width(8.dp))
         // Görünürlük
         Box(Modifier.clickable { st.doc.updateLayer(layer.id) { it.copy(visible = !it.visible) } }.padding(2.dp)) {

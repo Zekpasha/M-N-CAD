@@ -483,8 +483,8 @@ fun Ribbon(ws: Workspace, io: FileIo) {
                 RibbonTab.Harita -> {
                     RibbonGroup("Nokta Dosyası") {
                         RibbonButton("Nokta Dosyası Aç", Ico.PtFile) { io.openPoints() }
-                        RibbonButton("Nokta No", Ico.Labels, active = st.showPointNo) { st.showPointNo = !st.showPointNo }
-                        RibbonButton("Kot", Ico.Labels, active = st.showPointZ) { st.showPointZ = !st.showPointZ }
+                        RibbonButton("Nokta Adları", Ico.Labels, active = st.showPointNo) { st.showPointNo = !st.showPointNo }
+                        RibbonButton("Nokta Kotları", Ico.Labels, active = st.showPointZ) { st.showPointZ = !st.showPointZ }
                         RibbonButton("Nokta Listesi Kaydet", Ico.List) {
                             io.save("noktalar.txt", pointListText(st.doc).toByteArray(Charsets.UTF_8))
                         }
@@ -515,6 +515,12 @@ fun Ribbon(ws: Workspace, io: FileIo) {
                         RibbonButton("Limit Bul", Ico.Fit) { st.zoomExtents() }
                         RibbonButton("Önceki Pencere", Ico.Prev) { st.previousView() }
                         ToolBtn(st, Tool.ZoomWindow, "Pencere Büyüt", Ico.ZoomWin)
+                    }
+                    RibbonGroup("Etiketler") {
+                        RibbonButton("Nokta Adları", Ico.Labels, active = st.showPointNo) { st.showPointNo = !st.showPointNo }
+                        RibbonButton("Nokta Kotları", Ico.Labels, active = st.showPointZ) { st.showPointZ = !st.showPointZ }
+                        RibbonButton("Alan Değerleri", Ico.Labels, active = st.showAreas) { st.showAreas = !st.showAreas }
+                        RibbonButton("Yazılar", Ico.Labels, active = st.showTexts) { st.showTexts = !st.showTexts }
                     }
                     RibbonGroup("Yardımcılar") {
                         RibbonButton("Izgara (F9)", Ico.Grid, active = st.gridOn) { st.gridOn = !st.gridOn }

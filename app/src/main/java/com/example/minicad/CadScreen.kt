@@ -121,8 +121,64 @@ fun CadScreen(
                         .focusable()
                         .pointerInput(st) {
                             awaitPointerEventScope {
+                                // Dokunmatik: iki parmakla kaydır + sıkıştır/aç yakınlaştırma.
+                                var gesture = false
+                                var touchPending = false
                                 while (true) {
                                     val ev = awaitPointerEvent()
+                                    val touches = ev.changes.filter { it.type == PointerType.Touch }
+                                    if (touches.isNotEmpty()) {
+                                        val down = touches.filter { it.pressed }
+                                        when (ev.type) {
+                                            PointerEventType.Press -> {
+                                                focus.requestFocus()
+                                                if (down.size >= 2) {
+                                                    gesture = true
+                                                    touchPending = false
+                                                    st.cancelBox()
+                                                } else if (!gesture) {
+                                                    val t = down.firstOrNull() ?: touches[0]
+                                                    st.cursor = t.position
+                                                    if (st.touchStartsBox()) st.pointerDown(false) else touchPending = true
+                                                }
+                                            }
+                                            PointerEventType.Move -> {
+                                                if (down.size >= 2) {
+                                                    if (!gesture) {
+                                                        gesture = true
+                                                        touchPending = false
+                                                        st.cancelBox()
+                                                    }
+                                                    val a = down[0]
+                                                    val b = down[1]
+                                                    val cur = (a.position + b.position) / 2f
+                                                    val prev = (a.previousPosition + b.previousPosition) / 2f
+                                                    val dCur = (a.position - b.position).getDistance()
+                                                    val dPrev = (a.previousPosition - b.previousPosition).getDistance()
+                                                    if (dPrev > 1f && dCur > 1f) st.zoomAt(prev, dCur / dPrev)
+                                                    st.panBy(cur - prev)
+                                                    touches.forEach { it.consume() }
+                                                } else if (!gesture) {
+                                                    (down.firstOrNull() ?: touches[0]).let { st.cursor = it.position }
+                                                }
+                                            }
+                                            PointerEventType.Release -> {
+                                                if (gesture) {
+                                                    if (down.isEmpty()) gesture = false
+                                                } else {
+                                                    st.cursor = touches[0].position
+                                                    if (touchPending) {
+                                                        touchPending = false
+                                                        st.pointerDown(false)
+                                                    } else {
+                                                        st.pointerUp()
+                                                    }
+                                                }
+                                            }
+                                            else -> Unit
+                                        }
+                                        continue
+                                    }
                                     val ch = ev.changes.first()
                                     when (ev.type) {
                                         PointerEventType.Scroll -> {
@@ -160,8 +216,9 @@ fun CadScreen(
                     if (st.paftaShow) drawPaftaFrame(st)
                     st.doc.shapes.forEachIndexed { i, s ->
                         val layer = st.doc.layer(s.layer)
-                        if (layer.visible) {
+                        if (layer.visible && !(s is Shape.Text && !st.showTexts)) {
                             drawShape(st, s, if (i in st.selection) SelectColor else layer.color, tm)
+                            if (st.showAreas) drawAreaLabel(st, s, tm)
                         }
                     }
                     st.previewShapes().forEach { drawShape(st, it, PreviewColor, tm, 1.5f) }
@@ -398,6 +455,25 @@ private fun DrawScope.drawShape(st: CadState, s: Shape, color: Color, tm: TextMe
             }
         }
     }
+}
+
+/** Kapalı nesnelerin (çoklu doğru, dörtgen, daire) alanını merkezine yazar. */
+private fun DrawScope.drawAreaLabel(st: CadState, s: Shape, tm: TextMeasurer) {
+    val closed = (s is Shape.Poly && s.closed) || s is Shape.Rect || s is Shape.Circle
+    if (!closed) return
+    val bb = s.bounds()
+    val wPx = (bb[2] - bb[0]) * st.scale
+    val hPx = (bb[3] - bb[1]) * st.scale
+    if (wPx < 40f || hPx < 16f) return
+    val c = st.toScreen(Offset((bb[0] + bb[2]) / 2f, (bb[1] + bb[3]) / 2f))
+    if (c.x < -100f || c.y < -100f || c.x > size.width + 100f || c.y > size.height + 100f) return
+    val area = s.areaOrNull() ?: return
+    val l = tm.measure(
+        num(area, 2) + " m²",
+        TextStyle(color = Color(0xFFFFCC80), fontSize = 10.sp),
+        softWrap = false,
+    )
+    drawText(l, topLeft = Offset(c.x - l.size.width / 2f, c.y - l.size.height / 2f))
 }
 
 private fun DrawScope.drawCursor(st: CadState) {

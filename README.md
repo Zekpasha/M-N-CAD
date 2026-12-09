@@ -118,3 +118,24 @@ DWG, NCZ yazma, DGN, LAS/LAZ, WMS/WFS altlıkları, parsel/imar sorguları, kes/
 - Atlananlar: tanınmayan nesne türleri (ör. tür 4, 6, 13: yay/sembol benzeri) – sayıları açılışta raporlanır. Tarama (hatch) okunmaz.
 - Katman renkleri tahminidir; yazı konumu Netcad'dekiyle aynıdır.
 - NCZ'ye yazma DENEYSELDİR (`Dosya > NCZ Kaydet (deneysel)`): önce bir NCZ açılmış olmalı; onun başlığı şablon olur ve her zaman YENİ bir `*_yeni.ncz` yazılır. Netcad ile sınanmadı; uzamsal dizin düğümleri yazılmaz, Netcad dosyayı açmazsa DXF kaydını kullanın. Değişmemiş nesneler özgün baytlarıyla, yeni/değişen doğru-yazı-nokta şablondan, değişen çoklu doğru/daire/yay doğru parçaları olarak yazılır; sonradan eklenen katmanlar NC_DEFAULT'a düşer.
+
+
+## Dokunmatik ekran
+- İki parmağı birlikte hareket ettirmek ekranı kaydırır (pan).
+- İki parmağı açıp kapatmak yakınlaştırır / uzaklaştırır; yakınlaştırma iki parmağın ortasına göre yapılır.
+- Tek parmak: Seç aracında basılı sürükleyerek kutu seçimi; çizim araçlarında parmak kalkınca tıklama (imleç parmakla birlikte hareket eder, hassas yerleştirme için).
+- İkinci parmak değince başlamış tek parmak işlemi iptal edilir, yanlışlıkla nokta konmaz.
+
+
+## Etiket göstergeleri (Görünüm sekmesi > Etiketler)
+- Nokta Adları, Nokta Kotları, Alan Değerleri (kapalı nesnelerin m² değeri), Yazılar: tek tek açılıp kapanır. Nokta kotları varsayılan olarak kapalıdır. Pafta PDF'i aynı ayarları kullanır.
+
+## NCZ açılış düzeltmeleri
+- Katman adları katman tablosundan okunur (önceki sürümde tablo atlanıyor, bütün katmanlar "KATMAN n" ve beyaz geliyordu).
+- Yazı yüksekliği doğrudan kayıttan okunur (örnek dosyada DXF ile 1092/1095 uyumlu).
+- Katman renkleri Netcad'in 16'lı renk indeksine göre TAHMİNİ eşlenir; yanlışsa katman panelinden değiştirin.
+
+
+## Katman rengi (RGB)
+- Katman panelinde renk noktasına tıklayınca pencere açılır: R/G/B (0-255) kutuları, #RRGGBB hex kodu ve palet. Üçü birbiriyle eşitlenir.
+- Renkler RGB olarak saklanır; DXF'e hem en yakın AutoCAD rengi (62) hem gerçek RGB (420) yazılır, DXF açılışında 420 varsa o kullanılır.

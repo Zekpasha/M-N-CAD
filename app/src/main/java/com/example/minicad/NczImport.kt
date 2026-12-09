@@ -18,10 +18,10 @@ private const val NCZ_ENTITY_A = 0x15
 private const val NCZ_ENTITY_B = 0x16
 
 private val NczColors: Map<Int, Color> = mapOf(
-    1 to Color(0xFFFF5252), 2 to Color(0xFFFFEB3B), 3 to Color(0xFF69F0AE),
-    4 to Color(0xFF18FFFF), 5 to Color(0xFF448AFF), 6 to Color(0xFFE040FB), 7 to Color.White,
-    8 to Color(0xFF9E9E9E), 9 to Color(0xFFBDBDBD), 10 to Color(0xFFFF8A65), 11 to Color(0xFFFFB74D),
-    12 to Color(0xFFAED581), 13 to Color(0xFF4DD0E1), 14 to Color(0xFF9FA8DA), 15 to Color(0xFFF48FB1),
+    0 to Color.White, 1 to Color(0xFF5C7CFF), 2 to Color(0xFF3DDC84), 3 to Color(0xFF18FFFF),
+    4 to Color(0xFFFF5252), 5 to Color(0xFFE040FB), 6 to Color(0xFFB88A4A), 7 to Color(0xFFD0D0D0),
+    8 to Color(0xFF8A8A8A), 9 to Color(0xFF26C6DA), 10 to Color(0xFF69F0AE), 11 to Color(0xFF84FFFF),
+    12 to Color(0xFFFF8A80), 13 to Color(0xFFEA80FC), 14 to Color(0xFFFFEB3B), 15 to Color.White,
 )
 
 /**
@@ -38,29 +38,46 @@ class NczSource(
     val layerCount: Int,
 )
 
-private fun parseNczLayers(b: ByteBuffer, size: Int, raw: ByteArray): List<Layer> {
+private fun isLayerRec(raw: ByteArray, size: Int, p: Int, strict: Boolean = false): Boolean {
+    if (p < 8 || p + 21 > size) return false
+    val n = raw[p].toInt() and 0xFF
+    if (n == 0 || n > 20) return false
+    for (k in 1..n) if ((raw[p + k].toInt() and 0xFF) < 32) return false
+    // Ad alanında önceki kaydın artığı kalabilir; sıfır denetimi yalnızca yedek taramada (strict) yapılır.
+    if (strict && n < 20 && raw[p + n + 1].toInt() != 0) return false
+    return true
+}
+
+private fun parseNczLayers(size: Int, raw: ByteArray): List<Layer> {
     val cp = Charset.forName("windows-1254")
-    val key = "NC_DEFAULT".toByteArray(Charsets.US_ASCII)
-    var at = -1
-    var i = 0
-    while (i + key.size < size && i < size - 1) {
-        var ok = true
-        for (k in key.indices) if (raw[i + k] != key[k]) { ok = false; break }
-        if (ok) { at = i; break }
-        i++
-    }
     val layers = ArrayList<Layer>()
     layers.add(Layer(0, "NC_DEFAULT", Color.White))
-    if (at < 0) return layers
-    // Sonraki kayıtlar: [uzunluk][ad (20 bayt)] ve adın önünde 8 bayt öznitelik (ilki renk).
-    var pos = at + 28
+    // Katman kayıtları 29 baytlık: [8 bayt öznitelik (ilki renk)][ad uzunluğu][ad, 20 bayt].
+    // "NC_DEFAULT" adından sonraki ilk kayıt 28 bayt ilerde başlar (uzunluk baytı adın 27 bayt ilerisinde).
+    val key = "NC_DEFAULT".toByteArray(Charsets.US_ASCII)
+    var first = -1
+    var i = 0
+    while (i + key.size < size) {
+        var ok = true
+        for (k in key.indices) if (raw[i + k] != key[k]) { ok = false; break }
+        if (ok && isLayerRec(raw, size, i + 27)) { first = i + 27; break }
+        i++
+    }
+    if (first < 0) {
+        // Yedek: art arda en az 4 geçerli 29 baytlık kayıt arayan genel tarama.
+        var p = 8
+        while (p + 29 * 4 < size) {
+            if (isLayerRec(raw, size, p, true) && isLayerRec(raw, size, p + 29, true) &&
+                isLayerRec(raw, size, p + 58, true) && isLayerRec(raw, size, p + 87, true)
+            ) { first = p; break }
+            p++
+        }
+    }
+    if (first < 0) return layers
+    var pos = first
     var id = 1
-    while (pos + 29 <= size && id < 255) {
+    while (isLayerRec(raw, size, pos) && id < 255) {
         val n = raw[pos].toInt() and 0xFF
-        if (n == 0 || n > 20) break
-        var printable = true
-        for (k in 1..n) if ((raw[pos + k].toInt() and 0xFF) < 32) { printable = false; break }
-        if (!printable) break
         val name = String(raw, pos + 1, n, cp)
         val color = NczColors[raw[pos - 8].toInt() and 0xFF] ?: Color.White
         layers.add(Layer(id, name, color))
@@ -151,15 +168,19 @@ fun parseNcz(bytes: ByteArray): DxfImportResult {
                         val n0 = b.getDouble(p + 3); val e0 = b.getDouble(p + 11)
                         val minN = b.getDouble(p + 45); val minE = b.getDouble(p + 53)
                         val maxN = b.getDouble(p + 61); val maxE = b.getDouble(p + 69)
-                        val a = b.getDouble(p + 77)
+                        val hf = b.getFloat(p + 81).toDouble()
                         val rotRad = b.getFloat(p + 85)
                         val rot = norm360(Math.toDegrees(rotRad.toDouble()).toFloat())
-                        val r180 = rot % 180f
+                        val rr = Math.toRadians(rot.toDouble())
+                        val cc = abs(Math.cos(rr))
+                        val ss = abs(Math.sin(rr))
+                        val en = maxN - minN
+                        val ee = maxE - minE
+                        // Yazı yüksekliği 81. baytta float; yoksa dönük kutunun kuzey/doğu sınırından çözülür.
                         var h = when {
-                            r180 < 1f || r180 > 179f -> maxN - minN
-                            abs(r180 - 90f) < 1f -> maxE - minE
-                            a > 0.05 && a <= 50.0 -> a
-                            else -> minOf(maxN - minN, maxE - minE)
+                            hf > 0.0 && hf <= 1000.0 && hf.isFinite() -> hf
+                            abs(cc * cc - ss * ss) > 0.2 -> (en * cc - ee * ss) / (cc * cc - ss * ss)
+                            else -> minOf(en, ee)
                         }
                         if (!(h > 0.0) || h > 1000.0) h = 2.5
                         if (txt.isNotEmpty()) {
@@ -203,7 +224,7 @@ fun parseNcz(bytes: ByteArray): DxfImportResult {
         throw IllegalArgumentException("NCZ içinde okunabilir nesne bulunamadı ($records kayıt tarandı).")
     }
 
-    val table = parseNczLayers(b, size, bytes).toMutableList()
+    val table = parseNczLayers(size, bytes).toMutableList()
     // Tabloda olmayan katman numaraları için yedek katman üret.
     val maxUsed = usedLayers.maxOrNull() ?: 0
     while (table.size <= maxUsed) table.add(Layer(table.size, "KATMAN ${table.size}", Color.White))

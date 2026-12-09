@@ -57,7 +57,9 @@ class CadState(val doc: CadDocument) {
     var lastPoint by mutableStateOf<Offset?>(null) // göreli giriş için son nokta
     var trAxes by mutableStateOf(true)             // yatay eksen Y, düşey eksen X (Türk gösterimi)
     var showPointNo by mutableStateOf(true)
-    var showPointZ by mutableStateOf(true)
+    var showPointZ by mutableStateOf(false)
+    var showTexts by mutableStateOf(true)
+    var showAreas by mutableStateOf(false)
 
     var dialog by mutableStateOf(Dlg.None)
     var pendingPoints by mutableStateOf<Pair<String, ByteArray>?>(null)
@@ -82,6 +84,8 @@ class CadState(val doc: CadDocument) {
         trAxes = o.trAxes
         showPointNo = o.showPointNo
         showPointZ = o.showPointZ
+        showTexts = o.showTexts
+        showAreas = o.showAreas
     }
 
     // ---- Dönüşümler ---------------------------------------------------------
@@ -279,6 +283,11 @@ class CadState(val doc: CadDocument) {
             click()
         }
     }
+
+    /** Dokunmatik: Seç aracında kutu seçimi parmak basınca başlar; diğer araçlarda tıklama parmak kalkınca yapılır. */
+    fun touchStartsBox(): Boolean = tool == Tool.Select || isSelectingStage()
+
+    fun cancelBox() { boxStart = null }
 
     fun pointerUp() {
         val s = boxStart ?: return

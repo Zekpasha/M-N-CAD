@@ -108,7 +108,8 @@ fun buildNcz(doc: CadDocument, src: NczSource): NczWriteResult {
         }
         putD(p, 3, n0); putD(p, 11, e0)
         putD(p, 45, minN); putD(p, 53, minE); putD(p, 61, maxN); putD(p, 69, maxE)
-        putD(p, 77, h)
+        putF(p, 77, 0f)
+        putF(p, 81, h.toFloat())
         putF(p, 85, r.toFloat())
         p[92] = bytes.size.toByte()
         System.arraycopy(bytes, 0, p, 93, bytes.size)
