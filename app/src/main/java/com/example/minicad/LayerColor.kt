@@ -326,14 +326,15 @@ fun LayerColorDialog(layerName: String, initial: Color, onDismiss: () -> Unit, o
                 Text("Katman rengi: $layerName", fontSize = 13.sp, color = DlgInk, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(8.dp))
                 BoxWithConstraints(Modifier.fillMaxWidth()) {
-                    if (maxWidth >= 440.dp) {
+                    val availDp = maxWidth.value
+                    if (availDp >= 440f) {
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             SvAndHue(ps, 230)
                             Box(Modifier.weight(1f)) { RightPanel(ps, open) { open = it } }
                         }
                     } else {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            SvAndHue(ps, min(230, (maxWidth.value - 30f).toInt().coerceAtLeast(120)))
+                            SvAndHue(ps, min(230, (availDp - 30f).toInt().coerceAtLeast(120)))
                             RightPanel(ps, open) { open = it }
                         }
                     }
