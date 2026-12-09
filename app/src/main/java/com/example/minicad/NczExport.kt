@@ -68,7 +68,8 @@ fun buildNcz(doc: CadDocument, src: NczSource): NczWriteResult {
         p[30] = layer.toByte()
         val n1 = y1 + oy; val e1 = x1 + ox; val n2 = y2 + oy; val e2 = x2 + ox
         putD(p, 3, n1); putD(p, 11, e1)
-        putD(p, 45, n1); putD(p, 53, e1); putD(p, 61, n2); putD(p, 69, e2)
+        // 45-76: sınır kutusu (min, max); 3: başlangıç; 81: bitiş noktası
+        putD(p, 45, min(n1, n2)); putD(p, 53, min(e1, e2)); putD(p, 61, max(n1, n2)); putD(p, 69, max(e1, e2))
         putD(p, 81, n2); putD(p, 89, e2)
         emit(p)
         generated++

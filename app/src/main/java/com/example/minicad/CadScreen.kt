@@ -85,6 +85,13 @@ fun CadScreen(
 
     LaunchedEffect(Unit) { focus.requestFocus() }
 
+    // Katman paneli çizimin üstünde durur; sığdırma işlemleri kapladığı genişliği hesaba katar.
+    val density = androidx.compose.ui.platform.LocalDensity.current.density
+    androidx.compose.runtime.SideEffect {
+        val px = if (ws.layerPanelOpen) 231f * density else 0f
+        ws.projects.forEach { it.st.leftInset = px }
+    }
+
     LaunchedEffect(openedFile) {
         val f = openedFile ?: return@LaunchedEffect
         if (f.kind == "points") {
@@ -106,10 +113,8 @@ fun CadScreen(
         QuickBar(ws, io)
         SnapBar(st)
         ProjectBar(ws)
-        Row(Modifier.weight(1f).fillMaxWidth()) {
-            LayerPanel(st, Modifier.width(230.dp).fillMaxHeight())
-            Box(Modifier.width(1.dp).fillMaxHeight().background(Hc.Line))
-            Box(Modifier.weight(1f).fillMaxHeight().clipToBounds()) {
+        Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
+            Box(Modifier.fillMaxSize().clipToBounds()) {
                 Canvas(
                     Modifier
                         .fillMaxSize()
@@ -216,9 +221,12 @@ fun CadScreen(
                     if (st.paftaShow) drawPaftaFrame(st)
                     st.doc.shapes.forEachIndexed { i, s ->
                         val layer = st.doc.layer(s.layer)
-                        if (layer.visible && !(s is Shape.Text && !st.showTexts)) {
-                            drawShape(st, s, if (i in st.selection) SelectColor else layer.color, tm)
-                            if (st.showAreas) drawAreaLabel(st, s, tm)
+                        if (layer.visible) {
+                            drawShape(
+                                st, s, if (i in st.selection) SelectColor else layer.color, tm,
+                                effect = layer.lineType.dash?.let { androidx.compose.ui.graphics.PathEffect.dashPathEffect(it, 0f) },
+                            )
+                            if (st.showAreas || st.showAreaNames) drawAreaLabel(st, s, tm)
                         }
                     }
                     st.previewShapes().forEach { drawShape(st, it, PreviewColor, tm, 1.5f) }
@@ -226,6 +234,7 @@ fun CadScreen(
                     drawCursor(st)
                 }
             }
+            LayerOverlay(ws, st)
         }
         CommandBar(st)
         StatusBar(st)
@@ -384,22 +393,25 @@ private fun DrawScope.drawAxes(st: CadState) {
     drawLine(Color(0xFF2E7D32), Offset(o.x, o.y - len), Offset(o.x, o.y + len), 1.5f)
 }
 
-private fun DrawScope.drawShape(st: CadState, s: Shape, color: Color, tm: TextMeasurer, width: Float = 2f) {
+private fun DrawScope.drawShape(
+    st: CadState, s: Shape, color: Color, tm: TextMeasurer, width: Float = 2f,
+    effect: androidx.compose.ui.graphics.PathEffect? = null,
+) {
     when (s) {
-        is Shape.Line -> drawLine(color, st.toScreen(s.a), st.toScreen(s.b), width)
+        is Shape.Line -> drawLine(color, st.toScreen(s.a), st.toScreen(s.b), width, pathEffect = effect)
         is Shape.Rect -> {
             val topLeft = st.toScreen(Offset(min(s.a.x, s.b.x), max(s.a.y, s.b.y)))
             val sz = Size(abs(s.b.x - s.a.x) * st.scale, abs(s.b.y - s.a.y) * st.scale)
-            drawRect(color, topLeft, sz, style = Stroke(width))
+            drawRect(color, topLeft, sz, style = Stroke(width, pathEffect = effect))
         }
-        is Shape.Circle -> drawCircle(color, s.r * st.scale, st.toScreen(s.c), style = Stroke(width))
+        is Shape.Circle -> drawCircle(color, s.r * st.scale, st.toScreen(s.c), style = Stroke(width, pathEffect = effect))
         is Shape.Arc -> {
             val c = st.toScreen(s.c)
             val r = s.r * st.scale
             if (r < 20000f) {
                 drawArc(
                     color, startAngle = -(s.start + s.sweep), sweepAngle = s.sweep, useCenter = false,
-                    topLeft = Offset(c.x - r, c.y - r), size = Size(2 * r, 2 * r), style = Stroke(width),
+                    topLeft = Offset(c.x - r, c.y - r), size = Size(2 * r, 2 * r), style = Stroke(width, pathEffect = effect),
                 )
             }
         }
@@ -410,7 +422,7 @@ private fun DrawScope.drawShape(st: CadState, s: Shape, color: Color, tm: TextMe
                 if (i == 0) path.moveTo(sp.x, sp.y) else path.lineTo(sp.x, sp.y)
             }
             if (s.closed && s.pts.size > 2) path.close()
-            drawPath(path, color, style = Stroke(width))
+            drawPath(path, color, style = Stroke(width, pathEffect = effect))
         }
         is Shape.Point -> {
             val c = st.toScreen(s.p)
@@ -457,23 +469,27 @@ private fun DrawScope.drawShape(st: CadState, s: Shape, color: Color, tm: TextMe
     }
 }
 
-/** Kapalı nesnelerin (çoklu doğru, dörtgen, daire) alanını merkezine yazar. */
+/** Kapalı nesnelerin alan adını (varsa) ve alan değerini merkezine yazar; ikisi bağımsız açılıp kapanır. */
 private fun DrawScope.drawAreaLabel(st: CadState, s: Shape, tm: TextMeasurer) {
     val closed = (s is Shape.Poly && s.closed) || s is Shape.Rect || s is Shape.Circle
     if (!closed) return
+    val lines = ArrayList<Pair<String, Color>>()
+    if (st.showAreaNames && s is Shape.Poly && s.name.isNotEmpty()) lines.add(s.name to Color(0xFF80DEEA))
+    if (st.showAreas) s.areaOrNull()?.let { lines.add((num(it, 2) + " m²") to Color(0xFFFFCC80)) }
+    if (lines.isEmpty()) return
     val bb = s.bounds()
     val wPx = (bb[2] - bb[0]) * st.scale
     val hPx = (bb[3] - bb[1]) * st.scale
     if (wPx < 40f || hPx < 16f) return
     val c = st.toScreen(Offset((bb[0] + bb[2]) / 2f, (bb[1] + bb[3]) / 2f))
     if (c.x < -100f || c.y < -100f || c.x > size.width + 100f || c.y > size.height + 100f) return
-    val area = s.areaOrNull() ?: return
-    val l = tm.measure(
-        num(area, 2) + " m²",
-        TextStyle(color = Color(0xFFFFCC80), fontSize = 10.sp),
-        softWrap = false,
-    )
-    drawText(l, topLeft = Offset(c.x - l.size.width / 2f, c.y - l.size.height / 2f))
+    val layouts = lines.map { (t, col) -> tm.measure(t, TextStyle(color = col, fontSize = 10.sp), softWrap = false) }
+    val total = layouts.sumOf { it.size.height }.toFloat()
+    var y = c.y - total / 2f
+    for (l in layouts) {
+        drawText(l, topLeft = Offset(c.x - l.size.width / 2f, y))
+        y += l.size.height
+    }
 }
 
 private fun DrawScope.drawCursor(st: CadState) {

@@ -56,13 +56,24 @@ fun CadDocument.toDxf(): String {
     val sb = StringBuilder()
 
     sb.pair(0, "SECTION"); sb.pair(2, "TABLES")
+    sb.pair(0, "TABLE"); sb.pair(2, "APPID"); sb.pair(70, "1")
+    sb.pair(0, "APPID"); sb.pair(2, "HARECAD"); sb.pair(70, "0")
+    sb.pair(0, "ENDTAB")
+    sb.pair(0, "TABLE"); sb.pair(2, "LTYPE"); sb.pair(70, LineType.entries.size.toString())
+    for (lt in LineType.entries) {
+        sb.pair(0, "LTYPE"); sb.pair(2, lt.dxf); sb.pair(70, "0"); sb.pair(3, lt.label)
+        sb.pair(72, "65"); sb.pair(73, lt.ltype.size.toString())
+        sb.pair(40, dxfNum(lt.ltype.sumOf { Math.abs(it) }))
+        for (e in lt.ltype) sb.pair(49, dxfNum(e))
+    }
+    sb.pair(0, "ENDTAB")
     sb.pair(0, "TABLE"); sb.pair(2, "LAYER"); sb.pair(70, layers.size.toString())
     for (l in layers) {
         sb.pair(0, "LAYER"); sb.pair(2, dxfName(l.name)); sb.pair(70, "0")
         sb.pair(62, aciOf(l.color).toString())
         // Gerçek RGB rengi (AutoCAD true color, 0xRRGGBB onluk)
         sb.pair(420, ((Math.round(l.color.red * 255f) shl 16) or (Math.round(l.color.green * 255f) shl 8) or Math.round(l.color.blue * 255f)).toString())
-        sb.pair(6, "CONTINUOUS")
+        sb.pair(6, l.lineType.dxf)
     }
     sb.pair(0, "ENDTAB"); sb.pair(0, "ENDSEC")
 
@@ -88,8 +99,19 @@ fun CadDocument.toDxf(): String {
                 sb.pair(51, dxfNum(norm360(s.start + s.sweep).toDouble()))
             }
             is Shape.Poly -> {
-                for (i in 0 until s.pts.size - 1) sb.line(layer, s.pts[i], s.pts[i + 1], ox, oy)
-                if (s.closed && s.pts.size > 2) sb.line(layer, s.pts.last(), s.pts.first(), ox, oy)
+                if (s.pts.size < 2) {
+                    // atla
+                } else {
+                    sb.pair(0, "POLYLINE"); sb.pair(8, layer); sb.pair(66, "1")
+                    sb.pair(10, "0.0"); sb.pair(20, "0.0"); sb.pair(30, "0.0")
+                    sb.pair(70, if (s.closed && s.pts.size > 2) "1" else "0")
+                    if (s.name.isNotEmpty()) { sb.pair(1001, "HARECAD"); sb.pair(1000, dxfText(s.name)) }
+                    for (p in s.pts) {
+                        sb.pair(0, "VERTEX"); sb.pair(8, layer)
+                        sb.pair(10, dxfNum(p.x + ox)); sb.pair(20, dxfNum(p.y + oy)); sb.pair(30, "0.0")
+                    }
+                    sb.pair(0, "SEQEND"); sb.pair(8, layer)
+                }
             }
             is Shape.Text -> {
                 val x = dxfNum(s.pos.x + ox)

@@ -380,6 +380,7 @@ private fun EditGroup(st: CadState) {
         ToolBtn(st, Tool.Trim, "Kes", Ico.Trim)
         ToolBtn(st, Tool.Extend, "Uzat", Ico.Extend)
         RibbonButton("Parçala", Ico.Explode) { st.explodeSelection() }
+        RibbonButton("Alan Adı", Ico.Labels) { st.openAreaName() }
     }
 }
 
@@ -516,11 +517,14 @@ fun Ribbon(ws: Workspace, io: FileIo) {
                         RibbonButton("Önceki Pencere", Ico.Prev) { st.previousView() }
                         ToolBtn(st, Tool.ZoomWindow, "Pencere Büyüt", Ico.ZoomWin)
                     }
+                    RibbonGroup("Pencereler") {
+                        RibbonButton("Katmanlar", Ico.Labels, active = ws.layerPanelOpen) { ws.layerPanelOpen = !ws.layerPanelOpen }
+                    }
                     RibbonGroup("Etiketler") {
                         RibbonButton("Nokta Adları", Ico.Labels, active = st.showPointNo) { st.showPointNo = !st.showPointNo }
                         RibbonButton("Nokta Kotları", Ico.Labels, active = st.showPointZ) { st.showPointZ = !st.showPointZ }
+                        RibbonButton("Alan Adları", Ico.Labels, active = st.showAreaNames) { st.showAreaNames = !st.showAreaNames }
                         RibbonButton("Alan Değerleri", Ico.Labels, active = st.showAreas) { st.showAreas = !st.showAreas }
-                        RibbonButton("Yazılar", Ico.Labels, active = st.showTexts) { st.showTexts = !st.showTexts }
                     }
                     RibbonGroup("Yardımcılar") {
                         RibbonButton("Izgara (F9)", Ico.Grid, active = st.gridOn) { st.gridOn = !st.gridOn }

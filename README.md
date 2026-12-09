@@ -128,7 +128,7 @@ DWG, NCZ yazma, DGN, LAS/LAZ, WMS/WFS altlıkları, parsel/imar sorguları, kes/
 
 
 ## Etiket göstergeleri (Görünüm sekmesi > Etiketler)
-- Nokta Adları, Nokta Kotları, Alan Değerleri (kapalı nesnelerin m² değeri), Yazılar: tek tek açılıp kapanır. Nokta kotları varsayılan olarak kapalıdır. Pafta PDF'i aynı ayarları kullanır.
+- Nokta Adları, Nokta Kotları, Alan Değerleri (kapalı nesnelerin m² değeri): tek tek açılıp kapanır. Projedeki yazı nesneleri bu düğmelerden etkilenmez. Nokta kotları varsayılan olarak kapalıdır. Pafta PDF'i aynı ayarları kullanır.
 
 ## NCZ açılış düzeltmeleri
 - Katman adları katman tablosundan okunur (önceki sürümde tablo atlanıyor, bütün katmanlar "KATMAN n" ve beyaz geliyordu).
@@ -137,5 +137,25 @@ DWG, NCZ yazma, DGN, LAS/LAZ, WMS/WFS altlıkları, parsel/imar sorguları, kes/
 
 
 ## Katman rengi (RGB)
-- Katman panelinde renk noktasına tıklayınca pencere açılır: R/G/B (0-255) kutuları, #RRGGBB hex kodu ve palet. Üçü birbiriyle eşitlenir.
+- Katman panelinde renk noktasına tıklayınca renk penceresi açılır: renk alanı + ton çubuğu (sürükleyerek), sağda Renk Paleti / HSB / RGB(+A) / CMYK bölümleri, altta yeni ve eski renk, #RRGGBB kodu, Tamam. Hepsi birbiriyle eşitlenir.
 - Renkler RGB olarak saklanır; DXF'e hem en yakın AutoCAD rengi (62) hem gerçek RGB (420) yazılır, DXF açılışında 420 varsa o kullanılır.
+
+## Katman grupları
+- `@tabaka` ana tabaka, `@tabaka_alttabaka` alt tabakadır. Katman panelinde ana tabaka başlığı altında girintili görünür; ▾/▸ ile daraltılır.
+- Ana tabakanın göz ve kilit simgesi tüm alt tabakaları aynı duruma getirir. Ana tabaka olarak ayrı katman yoksa `@tabaka` adıyla otomatik grup başlığı oluşur.
+
+## NCZ doğru düzeltmesi
+- Doğruların başlangıç ve bitiş noktaları kaydın 3. ve 81. baytlarından okunur (45-76 arası yalnızca sınır kutusudur); önceki sürümde eğimli doğrular köşegen olarak yanlış açı ve uzunlukla geliyordu.
+
+
+## Alan adı
+- Kapalı çoklu doğru (alan) nesnelerinin bir alan adı olur (ör. parsel `4792/1`, yapı `YAPI2`). NCZ açılırken alan adları dosyadan okunur (örnek dosyada 3306 ad).
+- `Düzenle > Alan Adı` ile seçili kapalı alanlara ad verilir; Obje Özellikleri'nde görünür.
+- `Görünüm > Etiketler > Alan Adları` adı, `Alan Değerleri` m² değerini alanın ortasına yazar. İkisi bağımsız açılıp kapanır; ikisi açıksa üst üste yazılır.
+- DXF kaydında çoklu doğrular artık POLYLINE olarak yazılır (önceden tek tek doğru parçalarıydı); alan adı HARECAD genişletilmiş verisinde (1001/1000) saklanır ve HARECAD'de açılınca geri gelir.
+
+
+## Çizgi tipi ve katman paneli
+- Her katmanın satırında küçük bir çizgi tipi kutusu vardır; tıklayınca liste açılır: Sürekli, Kesikli, Noktalı, Kesik-Nokta, Eksen, Gizli, Hayalet. Katmandaki tüm doğru, çoklu doğru, dörtgen, daire ve yaylar bu tiple çizilir (desen ekran pikseli cinsindendir, yakınlaşınca değişmez).
+- DXF'e LTYPE tablosu ve katmanın çizgi tipi yazılır; DXF açılışında katman çizgi tipi okunur. NCZ açılışında çizgi tipi okunmaz (Sürekli gelir). Pafta PDF'i şimdilik sürekli çizgi kullanır.
+- Katman paneli çizim alanının ÜSTÜNDE durur: panelin sağ üstündeki ◀/▶ tutamağı ya da `Görünüm > Katmanlar` ile gizlenip gösterilir. Gizlenince çizim yerinden oynamaz, panelin altında kalan kısım görünür olur. "Limit Bul" gibi sığdırma işlemleri paneli hesaba katar.

@@ -281,6 +281,28 @@ fun Dialogs(st: CadState) {
         Dlg.Convert -> ConvertDialog(st)
         Dlg.Pafta -> PaftaDialog(st)
         Dlg.PointImport -> if (st.pendingPoints != null) PointImportDialog(st)
+        Dlg.AreaName -> AreaNameDialog(st)
         Dlg.None -> Unit
     }
+}
+
+@Composable
+private fun AreaNameDialog(st: CadState) {
+    var name by remember { mutableStateOf(st.firstAreaName()) }
+    AlertDialog(
+        onDismissRequest = { st.dialog = Dlg.None },
+        title = { Text("Alan adı") },
+        text = {
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                singleLine = true,
+                label = { Text("Alan adı (ör. 4792/1)") },
+            )
+        },
+        confirmButton = {
+            TextButton({ st.setAreaName(name); st.dialog = Dlg.None }) { Text("Tamam") }
+        },
+        dismissButton = { TextButton({ st.dialog = Dlg.None }) { Text("İptal") } },
+    )
 }

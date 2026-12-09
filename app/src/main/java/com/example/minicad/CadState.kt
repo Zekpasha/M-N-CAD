@@ -20,7 +20,7 @@ data class Snap(val p: Offset, val kind: Kind, val type: SnapType? = null) {
 }
 
 /** Açık olan pencere. */
-enum class Dlg { None, Crs, Convert, Pafta, PointImport }
+enum class Dlg { None, Crs, Convert, Pafta, PointImport, AreaName }
 
 private sealed interface Cmd {
     class Pt(val p: Offset) : Cmd
@@ -48,6 +48,8 @@ class CadState(val doc: CadDocument) {
     )
     var ortho by mutableStateOf(false)
     var canvasSize by mutableStateOf(IntSize.Zero)
+    /** Katman paneli çizimin üstünde durduğundan, sığdırma işlemleri bu kadar soldaki alanı hesaba katmaz (piksel). */
+    var leftInset = 0f
     var infoText by mutableStateOf<String?>(null)  // bilgi penceresi metni
     var textAnchor by mutableStateOf<Offset?>(null) // yazı eklenecek nokta (diyalog açık)
     var lastTextHeight by mutableStateOf<Float?>(null)
@@ -58,8 +60,8 @@ class CadState(val doc: CadDocument) {
     var trAxes by mutableStateOf(true)             // yatay eksen Y, düşey eksen X (Türk gösterimi)
     var showPointNo by mutableStateOf(true)
     var showPointZ by mutableStateOf(false)
-    var showTexts by mutableStateOf(true)
     var showAreas by mutableStateOf(false)
+    var showAreaNames by mutableStateOf(false)
 
     var dialog by mutableStateOf(Dlg.None)
     var pendingPoints by mutableStateOf<Pair<String, ByteArray>?>(null)
@@ -84,8 +86,8 @@ class CadState(val doc: CadDocument) {
         trAxes = o.trAxes
         showPointNo = o.showPointNo
         showPointZ = o.showPointZ
-        showTexts = o.showTexts
         showAreas = o.showAreas
+        showAreaNames = o.showAreaNames
     }
 
     // ---- Dönüşümler ---------------------------------------------------------
@@ -530,6 +532,25 @@ class CadState(val doc: CadDocument) {
     }
 
     /** Seçili dörtgen ve çoklu doğruları çizgilere ayırır. */
+    /** Seçili kapalı alanlara (kapalı çoklu doğru) alan adı verir. */
+    fun openAreaName() {
+        val has = selection.any { i -> (doc.shapes.getOrNull(i) as? Shape.Poly)?.closed == true }
+        if (!has) { infoText = "Önce kapalı bir alan (kapalı çoklu doğru) seçin."; return }
+        dialog = Dlg.AreaName
+    }
+
+    fun setAreaName(name: String) {
+        val n = name.trim()
+        doc.commit(
+            doc.shapes.mapIndexed { i, s ->
+                if (i in selection && s is Shape.Poly && s.closed) s.copy(name = n) else s
+            },
+        )
+    }
+
+    fun firstAreaName(): String =
+        selection.sorted().firstNotNullOfOrNull { i -> (doc.shapes.getOrNull(i) as? Shape.Poly)?.takeIf { it.closed }?.name } ?: ""
+
     fun explodeSelection() {
         val sel = selection
         if (sel.isEmpty()) { infoText = "Önce parçalanacak nesneleri seçin."; return }
@@ -922,11 +943,13 @@ class CadState(val doc: CadDocument) {
         markViewChange(force = true)
         val bw = max(maxX - minX, 1f)
         val bh = max(maxY - minY, 1f)
-        val s = min((size.width - 2 * margin) / bw, (size.height - 2 * margin) / bh).coerceIn(0.01f, 2000f)
+        val inset = leftInset.coerceIn(0f, size.width / 2f)
+        val availW = size.width - inset
+        val s = min((availW - 2 * margin) / bw, (size.height - 2 * margin) / bh).coerceIn(0.01f, 2000f)
         scale = s
         val cx = (minX + maxX) / 2f
         val cy = (minY + maxY) / 2f
-        origin = Offset(size.width / 2f - cx * s, size.height / 2f + cy * s)
+        origin = Offset(inset + availW / 2f - cx * s, size.height / 2f + cy * s)
     }
 
     fun zoomToRect(a: Offset, b: Offset) {

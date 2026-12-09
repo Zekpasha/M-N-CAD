@@ -136,9 +136,10 @@ fun parseNcz(bytes: ByteArray): DxfImportResult {
             var added = true
             var keepRaw = false
             when {
-                kind == 2 && len >= 77 -> {
-                    val n1 = b.getDouble(p + 45); val e1 = b.getDouble(p + 53)
-                    val n2 = b.getDouble(p + 61); val e2 = b.getDouble(p + 69)
+                kind == 2 && len >= 97 -> {
+                    // 3. bayttan başlangıç, 81. bayttan bitiş noktası (45-76 arası yalnızca sınır kutusudur).
+                    val n1 = b.getDouble(p + 3); val e1 = b.getDouble(p + 11)
+                    val n2 = b.getDouble(p + 81); val e2 = b.getDouble(p + 89)
                     val key = "$layer:$n1:$e1:$n2:$e2"
                     if (seenLines.add(key)) {
                         shapes.add(Shape.Line(pt(e1, n1), pt(e2, n2), layer))
@@ -159,7 +160,10 @@ fun parseNcz(bytes: ByteArray): DxfImportResult {
                         pts.removeAt(pts.size - 1)
                         closed = true
                     }
-                    shapes.add(Shape.Poly(pts, closed, layer))
+                    // Alan adı: 81. bayttan Pascal dizgisi (ör. "4792/1", "YAPI2").
+                    val nl = bytes[p + 81].toInt() and 0xFF
+                    val areaName = if (closed && nl in 1..26) String(bytes, p + 82, nl, cp).trim() else ""
+                    shapes.add(Shape.Poly(pts, closed, layer, areaName))
                 }
                 kind == 5 && len >= 93 -> {
                     val sl = bytes[p + 92].toInt() and 0xFF

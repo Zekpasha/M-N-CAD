@@ -29,7 +29,13 @@ sealed interface Shape {
         override val layer: Int = 0,
     ) : Shape
 
-    data class Poly(val pts: List<Offset>, val closed: Boolean = false, override val layer: Int = 0) : Shape
+    /** Çoklu doğru; kapalıysa alan nesnesidir ve isteğe bağlı bir alan adı (ör. parsel "4792/1") taşır. */
+    data class Poly(
+        val pts: List<Offset>,
+        val closed: Boolean = false,
+        override val layer: Int = 0,
+        val name: String = "",
+    ) : Shape
 
     /** Nokta; isteğe bağlı nokta numarası ve kot (Z). */
     data class Point(
@@ -79,12 +85,28 @@ enum class Tool(val label: String, val key: String) {
     PaftaPlace("Pafta Yerleştir", ""),
 }
 
+/** Katman çizgi tipi. dash: ekran pikseli cinsinden aç/kapa dizisi; ltype: DXF LTYPE deseni (çizim birimi). */
+enum class LineType(val label: String, val dxf: String, val dash: FloatArray?, val ltype: List<Double>) {
+    Continuous("Sürekli", "CONTINUOUS", null, emptyList()),
+    Dashed("Kesikli", "DASHED", floatArrayOf(10f, 6f), listOf(0.5, -0.25)),
+    Dotted("Noktalı", "DOT", floatArrayOf(2f, 5f), listOf(0.0, -0.25)),
+    DashDot("Kesik-Nokta", "DASHDOT", floatArrayOf(12f, 5f, 2f, 5f), listOf(0.5, -0.25, 0.0, -0.25)),
+    Center("Eksen", "CENTER", floatArrayOf(20f, 5f, 5f, 5f), listOf(1.25, -0.25, 0.25, -0.25)),
+    Hidden("Gizli", "HIDDEN", floatArrayOf(5f, 4f), listOf(0.25, -0.125)),
+    Phantom("Hayalet", "PHANTOM", floatArrayOf(20f, 5f, 5f, 5f, 5f, 5f), listOf(1.25, -0.25, 0.25, -0.25, 0.25, -0.25));
+
+    companion object {
+        fun fromDxf(name: String): LineType = entries.firstOrNull { it.dxf.equals(name.trim(), ignoreCase = true) } ?: Continuous
+    }
+}
+
 data class Layer(
     val id: Int,
     val name: String,
     val color: Color,
     val visible: Boolean = true,
     val locked: Boolean = false,
+    val lineType: LineType = LineType.Continuous,
 )
 
 fun num(v: Float, decimals: Int = 2): String = String.format(Locale.US, "%.${decimals}f", v)
@@ -432,7 +454,8 @@ fun Shape.describe(
     is Shape.Poly -> {
         val per = perimeterOf(pts, closed)
         if (closed) {
-            "Tür: Alan\nKatman: $layerName\nNokta sayısı: ${pts.size}\nÇevre: ${num(per, 3)}\n" +
+            "Tür: Alan\nKatman: $layerName\n" + (if (name.isNotEmpty()) "Alan adı: $name\n" else "") +
+                "Nokta sayısı: ${pts.size}\nÇevre: ${num(per, 3)}\n" +
                 "Alan: ${num(polygonArea(pts), 3)}"
         } else {
             "Tür: Çoklu doğru\nKatman: $layerName\nNokta sayısı: ${pts.size}\nToplam uzunluk: ${num(per, 3)}"
