@@ -2,12 +2,9 @@ package com.example.minicad
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -20,7 +17,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -35,10 +31,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -154,8 +148,6 @@ private fun LayerRow(st: CadState, layer: Layer, indent: Int = 0) {
             maxLines = 1,
             modifier = Modifier.weight(1f),
         )
-        LineTypeButton(st, layer)
-        Spacer(Modifier.width(6.dp))
         // Renk (tıklayınca RGB / palet penceresi açılır)
         var colorOpen by remember { mutableStateOf(false) }
         Box(
@@ -276,8 +268,6 @@ private fun GroupHeader(
             Spacer(Modifier.width(6.dp))
         }
         if (parent != null) {
-            LineTypeButton(st, parent)
-            Spacer(Modifier.width(6.dp))
             var colorOpen by remember { mutableStateOf(false) }
             Box(
                 Modifier.size(16.dp).background(parent.color, CircleShape).clickable { colorOpen = true },
@@ -309,100 +299,5 @@ private fun GroupHeader(
                 all.forEach { l -> st.doc.updateLayer(l.id) { it.copy(locked = nv) } }
             }.padding(2.dp),
         ) { LockIcon(locked) }
-    }
-}
-
-
-private fun dashEffect(lt: LineType): PathEffect? = lt.dash?.let { PathEffect.dashPathEffect(it, 0f) }
-
-/** Katmanın çizgi tipini gösteren küçük düğme; tıklayınca çizgi tipi listesi açılır. */
-@Composable
-private fun LineTypeButton(st: CadState, layer: Layer) {
-    var open by remember { mutableStateOf(false) }
-    Box(
-        Modifier
-            .width(36.dp)
-            .height(18.dp)
-            .background(Color(0xFF14171B))
-            .border(1.dp, PanelLine)
-            .clickable { open = true },
-        contentAlignment = Alignment.Center,
-    ) {
-        Canvas(Modifier.fillMaxWidth().height(18.dp).padding(horizontal = 4.dp)) {
-            drawLine(
-                PanelInk, Offset(0f, size.height / 2f), Offset(size.width, size.height / 2f),
-                strokeWidth = 2f, pathEffect = dashEffect(layer.lineType),
-            )
-        }
-    }
-    if (open) {
-        val ink = LocalContentColor.current
-        AlertDialog(
-            onDismissRequest = { open = false },
-            title = { Text("Çizgi tipi: ${layer.name}") },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    LineType.entries.forEach { lt ->
-                        val sel = lt == layer.lineType
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .background(if (sel) Color(0x33448AFF) else Color.Transparent)
-                                .clickable {
-                                    st.doc.updateLayer(layer.id) { it.copy(lineType = lt) }
-                                    open = false
-                                }
-                                .padding(horizontal = 8.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Canvas(Modifier.width(110.dp).height(16.dp)) {
-                                drawLine(
-                                    ink, Offset(0f, size.height / 2f), Offset(size.width, size.height / 2f),
-                                    strokeWidth = 2.5f, pathEffect = dashEffect(lt),
-                                )
-                            }
-                            Spacer(Modifier.width(12.dp))
-                            Text(lt.label, fontSize = 14.sp, fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal)
-                        }
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { open = false }) { Text("Kapat") } },
-        )
-    }
-}
-
-/** Katman paneli çizim alanının üstünde durur; sağ kenarındaki tutamakla gizlenip gösterilir. */
-@Composable
-fun BoxScope.LayerOverlay(ws: Workspace, st: CadState) {
-    val openNow = ws.layerPanelOpen
-    if (openNow) {
-        Row(
-            Modifier
-                .align(Alignment.CenterStart)
-                .fillMaxHeight()
-                // Panelin altındaki çizim alanına dokunuş/fare olayları geçmesin.
-                .pointerInput(Unit) {
-                    awaitPointerEventScope {
-                        while (true) awaitPointerEvent().changes.forEach { it.consume() }
-                    }
-                },
-        ) {
-            LayerPanel(st, Modifier.width(230.dp).fillMaxHeight())
-            Box(Modifier.width(1.dp).fillMaxHeight().background(Hc.Line))
-        }
-    }
-    Box(
-        Modifier
-            .align(Alignment.TopStart)
-            .padding(start = if (openNow) 231.dp else 0.dp, top = 8.dp)
-            .width(20.dp)
-            .height(48.dp)
-            .background(Hc.Panel)
-            .border(1.dp, Hc.Line)
-            .clickable { ws.layerPanelOpen = !ws.layerPanelOpen },
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(if (openNow) "◀" else "▶", fontSize = 11.sp, color = PanelInk)
     }
 }

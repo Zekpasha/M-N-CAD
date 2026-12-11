@@ -96,7 +96,6 @@ fun parseDxf(bytes: ByteArray): DxfImportResult {
 
     val layerColors = HashMap<String, Int>()
     val layerRgb = HashMap<String, Color>()
-    val layerLt = HashMap<String, LineType>()
     val layerIds = LinkedHashMap<String, Int>()
     layerIds["0"] = 0
     val shapes = ArrayList<Shape>()
@@ -133,7 +132,6 @@ fun parseDxf(bytes: ByteArray): DxfImportResult {
             val n = r.s(2)
             val c = r.s(62)?.toIntOrNull()
             if (n != null && c != null) layerColors[n] = abs(c)
-            if (n != null) r.s(6)?.let { layerLt[n] = LineType.fromDxf(it) }
             val rgb = r.s(420)?.toIntOrNull()
             if (n != null && rgb != null) layerRgb[n] = Color(0xFF000000.toInt() or (rgb and 0xFFFFFF))
         } else if (section == "ENTITIES") {
@@ -254,7 +252,7 @@ fun parseDxf(bytes: ByteArray): DxfImportResult {
 
     val layers = layerIds.map { (name, id) ->
         val color = layerRgb[name] ?: layerColors[name]?.let { AciColors[it] } ?: Color.White
-        Layer(id, name, color, lineType = layerLt[name] ?: LineType.Continuous)
+        Layer(id, name, color)
     }
     return DxfImportResult(
         shapes = shapes,

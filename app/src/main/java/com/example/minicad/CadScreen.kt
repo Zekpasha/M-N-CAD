@@ -85,13 +85,6 @@ fun CadScreen(
 
     LaunchedEffect(Unit) { focus.requestFocus() }
 
-    // Katman paneli çizimin üstünde durur; sığdırma işlemleri kapladığı genişliği hesaba katar.
-    val density = androidx.compose.ui.platform.LocalDensity.current.density
-    androidx.compose.runtime.SideEffect {
-        val px = if (ws.layerPanelOpen) 231f * density else 0f
-        ws.projects.forEach { it.st.leftInset = px }
-    }
-
     LaunchedEffect(openedFile) {
         val f = openedFile ?: return@LaunchedEffect
         if (f.kind == "points") {
@@ -108,10 +101,20 @@ fun CadScreen(
         onOpenHandled()
     }
 
+    // Katman paneli çizimin üstünde durur; sığdırma işlemleri kapladığı genişliği hesaba katar.
+    val density = androidx.compose.ui.platform.LocalDensity.current.density
+    androidx.compose.runtime.SideEffect {
+        val px = if (ws.layerPanelOpen) (LAYER_PANEL_DP + 1f) * density else 0f
+        ws.projects.forEach { it.st.leftInset = px }
+    }
+
     Column(Modifier.fillMaxSize().background(Hc.Bg)) {
-        Ribbon(ws, io)
-        QuickBar(ws, io)
-        SnapBar(st)
+        ChromeBar(ws)
+        if (ws.menuOpen) {
+            Ribbon(ws, io)
+            QuickBar(ws, io)
+        }
+        if (ws.snapOpen) SnapBar(st)
         ProjectBar(ws)
         Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
             Box(Modifier.fillMaxSize().clipToBounds()) {
@@ -222,10 +225,7 @@ fun CadScreen(
                     st.doc.shapes.forEachIndexed { i, s ->
                         val layer = st.doc.layer(s.layer)
                         if (layer.visible) {
-                            drawShape(
-                                st, s, if (i in st.selection) SelectColor else layer.color, tm,
-                                effect = layer.lineType.dash?.let { androidx.compose.ui.graphics.PathEffect.dashPathEffect(it, 0f) },
-                            )
+                            drawShape(st, s, if (i in st.selection) SelectColor else layer.color, tm)
                             if (st.showAreas || st.showAreaNames) drawAreaLabel(st, s, tm)
                         }
                     }
@@ -236,8 +236,8 @@ fun CadScreen(
             }
             LayerOverlay(ws, st)
         }
-        CommandBar(st)
-        StatusBar(st)
+        if (ws.cmdOpen) CommandBar(st)
+        if (ws.statusOpen) StatusBar(st)
     }
 
     Dialogs(st)
@@ -393,25 +393,22 @@ private fun DrawScope.drawAxes(st: CadState) {
     drawLine(Color(0xFF2E7D32), Offset(o.x, o.y - len), Offset(o.x, o.y + len), 1.5f)
 }
 
-private fun DrawScope.drawShape(
-    st: CadState, s: Shape, color: Color, tm: TextMeasurer, width: Float = 2f,
-    effect: androidx.compose.ui.graphics.PathEffect? = null,
-) {
+private fun DrawScope.drawShape(st: CadState, s: Shape, color: Color, tm: TextMeasurer, width: Float = 2f) {
     when (s) {
-        is Shape.Line -> drawLine(color, st.toScreen(s.a), st.toScreen(s.b), width, pathEffect = effect)
+        is Shape.Line -> drawLine(color, st.toScreen(s.a), st.toScreen(s.b), width)
         is Shape.Rect -> {
             val topLeft = st.toScreen(Offset(min(s.a.x, s.b.x), max(s.a.y, s.b.y)))
             val sz = Size(abs(s.b.x - s.a.x) * st.scale, abs(s.b.y - s.a.y) * st.scale)
-            drawRect(color, topLeft, sz, style = Stroke(width, pathEffect = effect))
+            drawRect(color, topLeft, sz, style = Stroke(width))
         }
-        is Shape.Circle -> drawCircle(color, s.r * st.scale, st.toScreen(s.c), style = Stroke(width, pathEffect = effect))
+        is Shape.Circle -> drawCircle(color, s.r * st.scale, st.toScreen(s.c), style = Stroke(width))
         is Shape.Arc -> {
             val c = st.toScreen(s.c)
             val r = s.r * st.scale
             if (r < 20000f) {
                 drawArc(
                     color, startAngle = -(s.start + s.sweep), sweepAngle = s.sweep, useCenter = false,
-                    topLeft = Offset(c.x - r, c.y - r), size = Size(2 * r, 2 * r), style = Stroke(width, pathEffect = effect),
+                    topLeft = Offset(c.x - r, c.y - r), size = Size(2 * r, 2 * r), style = Stroke(width),
                 )
             }
         }
@@ -422,7 +419,7 @@ private fun DrawScope.drawShape(
                 if (i == 0) path.moveTo(sp.x, sp.y) else path.lineTo(sp.x, sp.y)
             }
             if (s.closed && s.pts.size > 2) path.close()
-            drawPath(path, color, style = Stroke(width, pathEffect = effect))
+            drawPath(path, color, style = Stroke(width))
         }
         is Shape.Point -> {
             val c = st.toScreen(s.p)

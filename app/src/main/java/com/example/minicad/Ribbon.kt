@@ -517,9 +517,6 @@ fun Ribbon(ws: Workspace, io: FileIo) {
                         RibbonButton("Önceki Pencere", Ico.Prev) { st.previousView() }
                         ToolBtn(st, Tool.ZoomWindow, "Pencere Büyüt", Ico.ZoomWin)
                     }
-                    RibbonGroup("Pencereler") {
-                        RibbonButton("Katmanlar", Ico.Labels, active = ws.layerPanelOpen) { ws.layerPanelOpen = !ws.layerPanelOpen }
-                    }
                     RibbonGroup("Etiketler") {
                         RibbonButton("Nokta Adları", Ico.Labels, active = st.showPointNo) { st.showPointNo = !st.showPointNo }
                         RibbonButton("Nokta Kotları", Ico.Labels, active = st.showPointZ) { st.showPointZ = !st.showPointZ }

@@ -154,8 +154,8 @@ DWG, NCZ yazma, DGN, LAS/LAZ, WMS/WFS altlıkları, parsel/imar sorguları, kes/
 - `Görünüm > Etiketler > Alan Adları` adı, `Alan Değerleri` m² değerini alanın ortasına yazar. İkisi bağımsız açılıp kapanır; ikisi açıksa üst üste yazılır.
 - DXF kaydında çoklu doğrular artık POLYLINE olarak yazılır (önceden tek tek doğru parçalarıydı); alan adı HARECAD genişletilmiş verisinde (1001/1000) saklanır ve HARECAD'de açılınca geri gelir.
 
+## Gizlenebilir bölümler
+- En üstteki ince çubukta **Menü**, **Yakalama**, **Katmanlar**, **Komut** ve **Durum** düğmeleri vardır (▾ açık, ▸ kapalı). Her biri ilgili bölümü gizler/gösterir; gizlenen bölümün yeri çizim alanına katılır. Proje çubuğu her zaman görünür.
+- **Katmanlar** paneli çizim alanının ÜSTÜNDE durur: gizlenince panelin altında kalan çizim görünür, çizim yerinden oynamaz. Panelin sağ üstündeki ◀/▶ tutamağı da aynı işi yapar. "Limit Bul" gibi sığdırma işlemleri açık panelin kapladığı genişliği hesaba katar.
+- Başlangıçta hepsi açıktır.
 
-## Çizgi tipi ve katman paneli
-- Her katmanın satırında küçük bir çizgi tipi kutusu vardır; tıklayınca liste açılır: Sürekli, Kesikli, Noktalı, Kesik-Nokta, Eksen, Gizli, Hayalet. Katmandaki tüm doğru, çoklu doğru, dörtgen, daire ve yaylar bu tiple çizilir (desen ekran pikseli cinsindendir, yakınlaşınca değişmez).
-- DXF'e LTYPE tablosu ve katmanın çizgi tipi yazılır; DXF açılışında katman çizgi tipi okunur. NCZ açılışında çizgi tipi okunmaz (Sürekli gelir). Pafta PDF'i şimdilik sürekli çizgi kullanır.
-- Katman paneli çizim alanının ÜSTÜNDE durur: panelin sağ üstündeki ◀/▶ tutamağı ya da `Görünüm > Katmanlar` ile gizlenip gösterilir. Gizlenince çizim yerinden oynamaz, panelin altında kalan kısım görünür olur. "Limit Bul" gibi sığdırma işlemleri paneli hesaba katar.

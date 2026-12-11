@@ -48,7 +48,7 @@ class CadState(val doc: CadDocument) {
     )
     var ortho by mutableStateOf(false)
     var canvasSize by mutableStateOf(IntSize.Zero)
-    /** Katman paneli çizimin üstünde durduğundan, sığdırma işlemleri bu kadar soldaki alanı hesaba katmaz (piksel). */
+    /** Katman paneli çizimin üstünde durduğunda sığdırma işlemleri bu kadar soldaki alanı hesaba katmaz (piksel). */
     var leftInset = 0f
     var infoText by mutableStateOf<String?>(null)  // bilgi penceresi metni
     var textAnchor by mutableStateOf<Offset?>(null) // yazı eklenecek nokta (diyalog açık)

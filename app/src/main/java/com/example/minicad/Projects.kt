@@ -48,8 +48,12 @@ class Workspace {
     val projects = mutableStateListOf<Project>()
     var activeIndex by mutableIntStateOf(0)
     var closeRequest by mutableStateOf<Project?>(null)
-    /** Katman paneli açık mı (çizim alanının üstünde durur). */
+    /** Gizlenebilir bölümler (true = görünür). Katman paneli çizim alanının üstünde durur. */
     var layerPanelOpen by mutableStateOf(true)
+    var menuOpen by mutableStateOf(true)
+    var snapOpen by mutableStateOf(true)
+    var cmdOpen by mutableStateOf(true)
+    var statusOpen by mutableStateOf(true)
     /** Nesne aktarma penceresi: null kapalı, true taşı, false kopyala. */
     var transferMove by mutableStateOf<Boolean?>(null)
     /** Son açılan NCZ'nin şablon bilgisi; NCZ kaydı bunu kullanır (deneysel). */
@@ -191,7 +195,7 @@ class Workspace {
                 val l = sd.layer(s.layer)
                 val existed = dd.layers.any { it.name.equals(l.name, ignoreCase = true) }
                 val id = dd.ensureLayer(l.name)
-                if (!existed) dd.updateLayer(id) { it.copy(color = l.color, lineType = l.lineType) }
+                if (!existed) dd.updateLayer(id) { it.copy(color = l.color) }
                 id
             }
             val moved: Shape = if (conv) {

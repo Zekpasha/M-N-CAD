@@ -59,21 +59,13 @@ fun CadDocument.toDxf(): String {
     sb.pair(0, "TABLE"); sb.pair(2, "APPID"); sb.pair(70, "1")
     sb.pair(0, "APPID"); sb.pair(2, "HARECAD"); sb.pair(70, "0")
     sb.pair(0, "ENDTAB")
-    sb.pair(0, "TABLE"); sb.pair(2, "LTYPE"); sb.pair(70, LineType.entries.size.toString())
-    for (lt in LineType.entries) {
-        sb.pair(0, "LTYPE"); sb.pair(2, lt.dxf); sb.pair(70, "0"); sb.pair(3, lt.label)
-        sb.pair(72, "65"); sb.pair(73, lt.ltype.size.toString())
-        sb.pair(40, dxfNum(lt.ltype.sumOf { Math.abs(it) }))
-        for (e in lt.ltype) sb.pair(49, dxfNum(e))
-    }
-    sb.pair(0, "ENDTAB")
     sb.pair(0, "TABLE"); sb.pair(2, "LAYER"); sb.pair(70, layers.size.toString())
     for (l in layers) {
         sb.pair(0, "LAYER"); sb.pair(2, dxfName(l.name)); sb.pair(70, "0")
         sb.pair(62, aciOf(l.color).toString())
         // Gerçek RGB rengi (AutoCAD true color, 0xRRGGBB onluk)
         sb.pair(420, ((Math.round(l.color.red * 255f) shl 16) or (Math.round(l.color.green * 255f) shl 8) or Math.round(l.color.blue * 255f)).toString())
-        sb.pair(6, l.lineType.dxf)
+        sb.pair(6, "CONTINUOUS")
     }
     sb.pair(0, "ENDTAB"); sb.pair(0, "ENDSEC")
 
